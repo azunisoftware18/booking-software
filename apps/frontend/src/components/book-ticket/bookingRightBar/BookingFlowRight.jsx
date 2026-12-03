@@ -350,23 +350,21 @@ export default function BookingFlowRight() {
     { base: 0, cgst: 0, sgst: 0, total: 0 },
   );
   const visibleEntryFees = selectedLocation?.entryFees || [];
-  const entryFeeGroups = visibleEntryFees.reduce((groups, entryFee) => {
-    if (entryFeeIds.length && !entryFeeIds.includes(entryFee.id)) return groups;
-    const venueId = entryFee.venueId || entryFee.placeId;
-    const group = groups.find((item) => item.venueId === venueId);
-
-    if (group) {
-      group.entryFees.push(entryFee);
-    } else {
-      groups.push({
-        venueId,
-        venueName: entryFee.venueName,
-        entryFees: [entryFee],
-      });
-    }
-
-    return groups;
-  }, []);
+  const locationEntryFees = visibleEntryFees.filter(
+    (entryFee) => !entryFeeIds.length || entryFeeIds.includes(entryFee.id),
+  );
+  const entryFeeGroups =
+    locationEntryFees.length > 0
+      ? [
+          {
+            venueId:
+              String(selectedLocation?._id ?? selectedLocation?.id ?? "") ||
+              "location-entry-fees",
+            venueName: selectedLocation?.name || "Entry fees",
+            entryFees: locationEntryFees,
+          },
+        ]
+      : [];
 
   useEffect(() => {
     const assignedLocationId =
