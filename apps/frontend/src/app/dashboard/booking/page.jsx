@@ -14,6 +14,27 @@ import Button from "@/components/ui/Button";
 import Link from "next/link";
 import AnnexureRefundModal from "@/components/modals/AnnexureRefundModal";
 
+const getBookingPeriodRange = (period, date = new Date()) => {
+  const start = new Date(date.getFullYear(), date.getMonth(), date.getDate());
+
+  if (period === "week") {
+    const daysSinceMonday = (start.getDay() + 6) % 7;
+    start.setDate(start.getDate() - daysSinceMonday);
+  } else if (period === "month") {
+    start.setDate(1);
+  } else if (period === "quarter") {
+    start.setMonth(Math.floor(start.getMonth() / 3) * 3, 1);
+  }
+
+  const end = new Date(start);
+  if (period === "day") end.setDate(end.getDate() + 1);
+  if (period === "week") end.setDate(end.getDate() + 7);
+  if (period === "month") end.setMonth(end.getMonth() + 1);
+  if (period === "quarter") end.setMonth(end.getMonth() + 3);
+
+  return { start, end };
+};
+
 export default function Page() {
   const currentPlace = useSelector((state) => state.place.currentPlace);
 
@@ -30,6 +51,7 @@ export default function Page() {
   const { data: ticketTypes = [] } = useTicketTypes(placeId);
 
   const [showDownloadOptions, setShowDownloadOptions] = useState(false);
+  const [downloadPeriod, setDownloadPeriod] = useState("day");
 
   const [currentFilteredData, setCurrentFilteredData] = useState([]);
 
@@ -173,6 +195,19 @@ export default function Page() {
     downloadExcel(formattedData, "all_bookings");
   };
 
+  const downloadPeriodReport = () => {
+    const { start, end } = getBookingPeriodRange(downloadPeriod);
+    const periodBookings = (bookings || []).filter((booking) => {
+      const createdAt = new Date(booking.createdAt);
+      return createdAt >= start && createdAt < end;
+    });
+
+    downloadExcel(
+      formatDataForExcel(periodBookings),
+      `bookings_${downloadPeriod}`,
+    );
+  };
+
   // =========================================================
   // EXCEL DOWNLOAD
   // =========================================================
@@ -298,6 +333,35 @@ export default function Page() {
                 </div>
 
                 <div className="p-2">
+                  <div className="mb-2 rounded-lg bg-slate-50 p-3">
+                    <label
+                      htmlFor="booking-download-period"
+                      className="mb-2 block text-xs font-semibold text-slate-700"
+                    >
+                      Report period
+                    </label>
+                    <select
+                      id="booking-download-period"
+                      value={downloadPeriod}
+                      onChange={(event) => setDownloadPeriod(event.target.value)}
+                      className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm"
+                    >
+                      <option value="day">Daily (today)</option>
+                      <option value="week">Weekly (this week)</option>
+                      <option value="month">Monthly (this month)</option>
+                      <option value="quarter">Quarterly (this quarter)</option>
+                    </select>
+                    <button
+                      type="button"
+                      onClick={downloadPeriodReport}
+                      disabled={!bookings?.length}
+                      className="mt-2 flex w-full items-center justify-center gap-2 rounded-lg bg-blue-600 px-3 py-2 text-sm font-semibold text-white transition-colors hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50"
+                    >
+                      <FileSpreadsheet className="h-4 w-4" />
+                      Download Period Report
+                    </button>
+                  </div>
+
                   {/* =========================================
                       CURRENT PAGE
                   ========================================= */}

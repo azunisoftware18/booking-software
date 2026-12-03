@@ -240,6 +240,7 @@ export default function BookingFlowRight() {
   const dispatch = useDispatch();
   const reduxData = useSelector((state) => state.booking);
   const currentUser = useSelector((state) => state.auth?.user);
+  const isAuthChecked = useSelector((state) => state.auth?.isAuthChecked);
   const isLoggedIn = Boolean(currentUser);
 
   const { currentPlace, placeId, isPlaceLoaded } = usePlace();
@@ -253,8 +254,20 @@ export default function BookingFlowRight() {
   const { mutateAsync: createBooking, isPending: isSubmitting } =
     useBookingMutation();
 
+  const assignedLocationId =
+    currentUser?.locationId || currentUser?.location?.id;
+  const isLocationAdmin = currentUser?.role?.roleCode === "LOCATION_ADMIN";
+  const assignedBookingLocation =
+    isLocationAdmin && assignedLocationId
+      ? bookingLocations.find(
+          (location) =>
+            String(location.id || location._id) === String(assignedLocationId),
+        )
+      : null;
   const directEntryFeeLocation = entryFeeIds.length
     ? bookingLocations.find((location) =>
+        (!isLocationAdmin ||
+          String(location.id || location._id) === String(assignedLocationId)) &&
         entryFeeIds.every((id) =>
           location.entryFees?.some((entryFee) => entryFee.id === id),
         ),
@@ -265,10 +278,12 @@ export default function BookingFlowRight() {
       entryFeeIds.includes(entryFee.id),
     ) || [];
   const selectedLocation =
-    bookingLocations.find(
-      (location) =>
-        String(location._id ?? location.id) === String(selectedLocationId),
-    ) || directEntryFeeLocation;
+    (isLocationAdmin
+      ? assignedBookingLocation
+      : bookingLocations.find(
+          (location) =>
+            String(location._id ?? location.id) === String(selectedLocationId),
+        )) || directEntryFeeLocation;
 
   // const isJaipurLocation = [
   //   selectedLocation?.name,
@@ -311,17 +326,26 @@ export default function BookingFlowRight() {
         selectedLocation?.venues,
       ).filter((venue) => venue.isConfigured)
     : [];
-  const bookingLocationId = selectedLocationId || directEntryFeeLocation?.id;
+  const bookingLocationId = isLocationAdmin
+    ? assignedBookingLocation?.id || assignedBookingLocation?._id
+    : selectedLocationId || directEntryFeeLocation?.id;
   const isDirectEntryFeeUnavailable =
     entryFeeIds.length > 0 &&
     !isLoadingLocations &&
     !hasLocationError &&
     directEntryFees.length !== entryFeeIds.length;
+  const shouldSkipLocationSelection =
+    isLocationAdmin ||
+    Boolean(
+      entryFeeIds.length &&
+        (directEntryFeeLocation || isDirectEntryFeeUnavailable),
+    );
   const visibleLocationSelectionStep =
-    entryFeeIds.length &&
-    (directEntryFeeLocation || isDirectEntryFeeUnavailable)
-      ? 2
-      : locationSelectionStep;
+    !isAuthChecked
+      ? 0
+      : shouldSkipLocationSelection
+        ? 2
+        : locationSelectionStep;
   const directEntryFeeGroup =
     directEntryFees.length && !isDirectEntryFeeModalDismissed
       ? {
@@ -367,13 +391,10 @@ export default function BookingFlowRight() {
       : [];
 
   useEffect(() => {
-    const assignedLocationId =
-      currentUser?.locationId || currentUser?.location?.id;
-
     if (
       !["ADMIN", "LOCATION_ADMIN"].includes(currentUser?.role?.roleCode) ||
       !assignedLocationId ||
-      entryFeeIds.length > 0 ||
+      (entryFeeIds.length > 0 && !isLocationAdmin) ||
       isLoadingLocations ||
       hasLocationError
     ) {
@@ -403,8 +424,8 @@ export default function BookingFlowRight() {
       );
     }
   }, [
-    currentUser?.locationId,
-    currentUser?.location?.id,
+    assignedLocationId,
+    isLocationAdmin,
     currentUser?.role?.roleCode,
     entryFeeIds.length,
     bookingLocations,
@@ -742,10 +763,11 @@ export default function BookingFlowRight() {
       const selectedLocationDetails =
         bookingLocations.find(
           (location) =>
-            String(location._id ?? location.id) === String(selectedLocationId),
+            String(location._id ?? location.id) ===
+            String(bookingLocationId),
         ) ||
         (String(directEntryFeeLocation?._id ?? directEntryFeeLocation?.id) ===
-        String(selectedLocationId)
+        String(bookingLocationId)
           ? directEntryFeeLocation
           : null);
 
@@ -755,7 +777,7 @@ export default function BookingFlowRight() {
 
       const payload = {
         placeId,
-        locationId: selectedLocationId,
+        locationId: String(bookingLocationId || ""),
         slotDateTime: isEntryFeeBooking ? null : slotDateTime,
         phone: visitorInfo?.phone,
         paymentMethod,
@@ -960,7 +982,14 @@ export default function BookingFlowRight() {
           aria-labelledby="booking-location-title"
         >
           <div className="max-h-[90vh] w-full max-w-4xl overflow-y-auto rounded-2xl bg-white p-6 shadow-2xl sm:p-8">
-            {visibleLocationSelectionStep === 1 ? (
+            {visibleLocationSelectionStep === 0 ? (
+              <p
+                role="status"
+                className="py-8 text-center text-sm text-slate-500"
+              >
+                Checking your account...
+              </p>
+            ) : visibleLocationSelectionStep === 1 ? (
               <>
                 <p className="text-xs font-bold uppercase tracking-[0.2em] text-[#994113]">
                   Booking location
@@ -1057,6 +1086,29 @@ export default function BookingFlowRight() {
                 >
                   Choose what to book
                 </h2>
+                {isLocationAdmin && !assignedBookingLocation && (
+                  <div
+                    role="alert"
+                    className="mt-3 rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800"
+                  >
+                    {isLoadingLocations
+                      ? "Loading your assigned location..."
+                      : hasLocationError
+                        ? "Your assigned location could not be loaded. Please retry."
+                        : assignedLocationId
+                          ? "Your assigned location is not available for booking. Please contact support."
+                          : "Your account is not assigned to a location. Please contact support."}
+                    {hasLocationError && (
+                      <button
+                        type="button"
+                        onClick={() => refetchLocations()}
+                        className="ml-2 font-semibold underline"
+                      >
+                        Retry
+                      </button>
+                    )}
+                  </div>
+                )}
                 {bookingError && (
                   <p
                     role="alert"
@@ -1215,7 +1267,7 @@ export default function BookingFlowRight() {
                   </section>
                 </div>
 
-                {!entryFeeId && (
+                {!entryFeeId && !isLocationAdmin && (
                   <div className="mt-6 flex justify-start">
                     <button
                       type="button"
