@@ -256,9 +256,7 @@ export default function Page() {
                       ₹{Number(location.amount).toLocaleString("en-IN")}
                     </p>
                   </div>
-                  <span className="mb-1 rounded-full bg-emerald-50 px-2 py-1 text-[10px] font-bold uppercase tracking-wide text-emerald-700">
-                    Paid
-                  </span>
+                  
                 </div>
               </div>
             ))}
