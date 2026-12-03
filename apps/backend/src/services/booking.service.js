@@ -34,7 +34,7 @@ const isAtomGatewayLocation = (location) => {
     (value) =>
       value.includes("jaipur") ||
       value.includes("jodhpur") ||
-      value.includes("kota")
+      value.includes("kota") || values.includes("udaipur") || values.includes("bikaner"),
   );
 };
 
@@ -514,6 +514,55 @@ class BookingService {
             (sum, item) => sum + item.seatCount,
             0
           );
+
+          let combinedTicketAmount = 0;
+          let combinedTicketSeats = 0;
+          if (Array.isArray(tickets) && tickets.length > 0) {
+            const typeIds = tickets.map((ticket) => ticket.typeId);
+            const ticketTypes = await tx.ticketType.findMany({
+              where: { id: { in: typeIds } },
+            });
+            if (
+              ticketTypes.length !== new Set(typeIds).size ||
+              ticketTypes.length !== typeIds.length
+            ) {
+              throw ApiError.badRequest(
+                "One or more entry fee ticket types are invalid"
+              );
+            }
+
+            tickets.forEach((ticket) => {
+              const type = ticketTypes.find(
+                (item) => item.id === ticket.typeId
+              );
+              const quantity = Number(ticket.quantity);
+              if (
+                !type ||
+                !type.isAvailable ||
+                !Number.isInteger(quantity) ||
+                quantity <= 0
+              ) {
+                throw ApiError.badRequest(
+                  "Please select valid entry fee ticket quantities"
+                );
+              }
+              if (
+                type.name === GROUP_STUDENT_TICKET_NAME &&
+                quantity < MIN_GROUP_STUDENT_QUANTITY
+              ) {
+                throw ApiError.badRequest(
+                  `${GROUP_STUDENT_TICKET_NAME} requires a minimum booking of ${MIN_GROUP_STUDENT_QUANTITY} tickets`
+                );
+              }
+              combinedTicketAmount +=
+                Math.round(type.price * 100) / 100 * quantity;
+              combinedTicketSeats += quantity;
+            });
+          }
+
+          const combinedTotalAmount =
+            Math.round((totalAmount + combinedTicketAmount) * 100) / 100;
+          const combinedTotalSeats = totalSeats + combinedTicketSeats;
           const primaryItem = normalizedItems[0];
 
           return tx.booking.create({
@@ -527,15 +576,15 @@ class BookingService {
               email: bookingEmail,
               phone: bookingPhone,
               paymentMethod,
-              totalAmount,
-              totalSeats,
+              totalAmount: combinedTotalAmount,
+              totalSeats: combinedTotalSeats,
               status: paymentMethod === "ONLINE" ? "PENDING" : "PAID",
               expiresAt,
               txnId,
               activityQrCode: places.every((place) => place.annexure === "C")
                 ? crypto.randomUUID()
                 : null,
-              ticketPayload: [],
+              ticketPayload: tickets,
               annexureItems: {
                 create: normalizedItems.map(
                   ({ electricityCharge, ...item }) => item

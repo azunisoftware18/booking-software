@@ -224,6 +224,7 @@ export default function BookingFlowRight() {
   const [requiresActivityDisclaimer, setRequiresActivityDisclaimer] =
     useState(false);
   const [entryFeeVenueId, setEntryFeeVenueId] = useState(null);
+  const [pendingEntryFeeBooking, setPendingEntryFeeBooking] = useState(null);
   const [selectedEntryFeeGroup, setSelectedEntryFeeGroup] = useState(null);
   const [isDirectEntryFeeModalDismissed, setIsDirectEntryFeeModalDismissed] =
     useState(false);
@@ -283,7 +284,9 @@ export default function BookingFlowRight() {
       (value) =>
         value.includes("jaipur") ||
         value.includes("jodhpur") ||
-        value.includes("kota"),
+        value.includes("kota") || 
+        value.includes("udaipur") || 
+        value.includes("bikaner"),
     );
   };
 
@@ -434,7 +437,7 @@ export default function BookingFlowRight() {
     annexureSecurityDepositTotal +
     annexureElectricityTotal;
 
-  const startBookingForEntryFee = (selectedEntryFees) => {
+  const finishEntryFeeBooking = (selectedEntryFees) => {
     if (isMondayClosureDay) return;
 
     const firstEntryFee = selectedEntryFees[0];
@@ -464,9 +467,22 @@ export default function BookingFlowRight() {
         ),
       ),
     );
+    dispatch(
+      setTotalAmount(
+        selectedEntryFees.reduce(
+          (total, entryFee) =>
+            total +
+            getEntryFeePriceBreakdown(entryFee).total *
+              Number(entryFee.quantity || 0),
+          0,
+        ),
+      ),
+    );
     setRequiresActivityDisclaimer(false);
     setEntryFeeVenueId(venue.id);
     setSelectedEntryFeeGroup(null);
+    setPendingEntryFeeBooking(null);
+    setSelectedAnnexure(null);
     setIsDirectEntryFeeModalDismissed(true);
     // setSelectedLocationId(selectedLocation.id);
     setSelectedLocationId(String(selectedLocation._id ?? selectedLocation.id));
@@ -475,7 +491,25 @@ export default function BookingFlowRight() {
     setStep(3);
   };
 
-  const startBookingForAnnexureOptions = () => {
+  const startBookingForEntryFee = (selectedEntryFees) => {
+    if (isMondayClosureDay) return;
+
+    if (!planetariumPlaces.length) {
+      finishEntryFeeBooking(selectedEntryFees);
+      return;
+    }
+
+    setPendingEntryFeeBooking(selectedEntryFees);
+    setSelectedEntryFeeGroup(null);
+    setIsDirectEntryFeeModalDismissed(true);
+    setAnnexureDraftItems({});
+    setSelectedAnnexure({
+      annexure: "C",
+      venues: planetariumPlaces,
+    });
+  };
+
+  const startBookingForAnnexureOptions = (entryFeeOverride = null) => {
     if (isMondayClosureDay) return;
 
     const selectedItems = Object.values(annexureDraftItems);
@@ -495,7 +529,7 @@ export default function BookingFlowRight() {
     }
 
     const firstItem = selectedItems[0];
-    const totalAmount = selectedItems.reduce((total, item) => {
+    const annexureTotal = selectedItems.reduce((total, item) => {
       const days = getBookedDayCount(item);
       return (
         total +
@@ -503,6 +537,18 @@ export default function BookingFlowRight() {
         Number(SECURITY_DEPOSIT_BY_OPTION[item.place.annexureOption] || 0)
       );
     }, 0);
+    const combinedEntryFees =
+      entryFeeOverride || pendingEntryFeeBooking || [];
+    const entryFeeTicketAmount = combinedEntryFees.reduce(
+      (total, entryFee) =>
+        total +
+        getEntryFeePriceBreakdown(entryFee).total *
+          Number(entryFee.quantity || 0),
+      0,
+    );
+    const totalAmount = Number(
+      (annexureTotal + entryFeeTicketAmount).toFixed(2),
+    );
     const bookingItems = selectedItems.map((item) => ({
       placeId: item.place.id,
       slotDateTime: item.slotDateTime,
@@ -536,10 +582,23 @@ export default function BookingFlowRight() {
     );
     dispatch(setDate(firstItem.date));
     dispatch(setSlot(firstItem.slot));
+    if (combinedEntryFees.length) {
+      dispatch(
+        setTickets(
+          Object.fromEntries(
+            combinedEntryFees.map(({ id, quantity }) => [id, quantity]),
+          ),
+        ),
+      );
+    } else {
+      dispatch(setTickets({}));
+    }
     dispatch(setTotalAmount(totalAmount));
     setAnnexureBookingItems(bookingItems);
     setRequiresActivityDisclaimer(firstItem.place.annexure === "C");
     setEntryFeeVenueId(null);
+    setSelectedEntryFeeGroup(null);
+    setIsDirectEntryFeeModalDismissed(true);
     setSelectedAnnexure(null);
     setLocationConfirmed(true);
     setStep(3);
@@ -673,7 +732,9 @@ export default function BookingFlowRight() {
 
       const slotDateTime = isEntryFeeBooking
         ? null
-        : `${reduxData.date}T${reduxData.slot.time}:00.000Z`;
+        : isAnnexureBooking
+          ? annexureBookingItems[0]?.slotDateTime
+          : `${reduxData.date}T${reduxData.slot.time}:00.000Z`;
 
       const totalSeats = tickets.reduce(
         (total, ticket) => total + Number(ticket.quantity),
@@ -707,7 +768,7 @@ export default function BookingFlowRight() {
             : "TICKET",
         totalAmount: Number(reduxData?.totalAmount || 0),
         totalSeats,
-        tickets: isAnnexureBooking ? [] : tickets,
+        tickets,
         ...(isAnnexureBooking ? { annexureItems: annexureBookingItems } : {}),
       };
 
@@ -1020,7 +1081,7 @@ export default function BookingFlowRight() {
                     entryFeeId
                       ? "grid-cols-1"
                       : isJaipurLocation && !entryFeeIds.length
-                        ? "md:grid-cols-3"
+                        ? "md:grid-cols-2"
                         : "md:grid-cols-2"
                   }`}
                 >
@@ -1105,6 +1166,7 @@ export default function BookingFlowRight() {
                             onClick={() => {
                               if (isMondayClosureDay) return;
                               setSelectedEntryFeeGroup(group);
+                              setAnnexureDraftItems({});
                               setSelectedEntryFeeQuantities(
                                 Object.fromEntries(
                                   group.entryFees.map(({ id }) => [id, 0]),
@@ -1153,55 +1215,6 @@ export default function BookingFlowRight() {
                       </p>
                     )}
                   </section>
-
-                  {!entryFeeId &&
-                    isJaipurLocation &&
-                    !entryFeeIds.length &&
-                    planetariumPlaces.length > 0 && (
-                      <section className="min-w-0">
-                        <h3 className="mb-3 flex items-center gap-2 text-sm font-semibold text-slate-700">
-                          <Ticket size={16} className="text-[#994113]" />
-                          Other activities
-                        </h3>
-                        <div className="max-h-[42vh] space-y-3 overflow-y-auto pr-1">
-                          {planetariumPlaces.map((venue) => (
-                            <button
-                              key={venue.id}
-                              type="button"
-                              disabled={isMondayClosureDay}
-                              onClick={() => {
-                                if (isMondayClosureDay) return;
-                                setAnnexureDraftItems({});
-                                setShowDepositForm(false);
-                                setShowVenueTerms(false);
-                                setSelectedAnnexure({
-                                  annexure: "C",
-                                  venues: [venue],
-                                });
-                              }}
-                              className="group w-full rounded-2xl border border-slate-200 bg-linear-to-br from-white to-amber-50/60 p-4 text-left shadow-sm transition-all hover:-translate-y-0.5 hover:border-[#994113]/50 hover:shadow-md disabled:cursor-not-allowed disabled:opacity-50"
-                            >
-                              <span className="flex items-start justify-between gap-3">
-                                <span className="block min-w-0 font-bold text-slate-800">
-                                  {venue.name}
-                                </span>
-                                <ArrowRight
-                                  size={16}
-                                  className="mt-1 shrink-0 text-slate-400 transition-colors group-hover:text-[#994113]"
-                                />
-                              </span>
-                              <span className="mt-2 block text-xs text-slate-500">
-                                ₹{venue.ratePerPerson} per person · ₹
-                                {venue.ratePerStudent} per student
-                              </span>
-                              <span className="mt-3 block text-xs font-bold text-[#994113]">
-                                Choose ticket quantity
-                              </span>
-                            </button>
-                          ))}
-                        </div>
-                      </section>
-                    )}
                 </div>
 
                 {!entryFeeId && (
@@ -1249,10 +1262,9 @@ export default function BookingFlowRight() {
                 "Security deposit is charged once; electricity charges are calculated for each booked day."
               ) : selectedAnnexure.annexure === "C" ? (
                 <>
-                  Select ticket types, visitor quantities, date and slot.
-                  <span className="mt-1 block text-sm font-bold text-[#994113]">
-                    Entry Fee ticket is mandatory before booking any other
-                    activities. Please select your Entry Fee first.
+                  Select optional activity tickets, visitor quantities, date and slot.
+                  <span className="mt-1 block text-sm font-medium text-slate-500">
+                    You can skip this step and continue with entry fee only.
                   </span>
                 </>
               ) : (
@@ -1347,6 +1359,19 @@ export default function BookingFlowRight() {
             )}
 
             <div className="mt-5 flex justify-end gap-3">
+              {selectedAnnexure.annexure === "C" && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (pendingEntryFeeBooking?.length) {
+                      finishEntryFeeBooking(pendingEntryFeeBooking);
+                    }
+                  }}
+                  className="mr-auto rounded-xl border border-slate-300 px-4 py-3 font-semibold text-slate-700 hover:bg-slate-50"
+                >
+                  Skip
+                </button>
+              )}
               <button
                 type="button"
                 onClick={() => {
@@ -1354,6 +1379,19 @@ export default function BookingFlowRight() {
                   else {
                     setShowVenueTerms(false);
                     setSelectedAnnexure(null);
+                    if (
+                      selectedAnnexure.annexure === "C" &&
+                      pendingEntryFeeBooking?.length
+                    ) {
+                      const firstEntryFee = pendingEntryFeeBooking[0];
+                      setSelectedEntryFeeGroup({
+                        venueId:
+                          firstEntryFee.venueId || firstEntryFee.placeId,
+                        venueName: firstEntryFee.venueName,
+                        entryFees: activeEntryFeeGroup?.entryFees ||
+                          pendingEntryFeeBooking,
+                      });
+                    }
                   }
                 }}
                 className="rounded-xl border border-slate-300 px-4 py-3 font-semibold text-slate-700 hover:bg-slate-50"
@@ -1439,7 +1477,7 @@ export default function BookingFlowRight() {
           aria-modal="true"
           aria-labelledby="entry-fee-type-title"
         >
-          <div className="w-full max-w-xl rounded-2xl bg-white p-6 shadow-2xl sm:p-8">
+          <div className="max-h-[90vh] w-full max-w-3xl overflow-y-auto rounded-2xl bg-white p-6 shadow-2xl sm:p-8">
             <p className="text-xs font-bold uppercase tracking-[0.18em] text-[#994113]">
               Entry fee
             </p>
@@ -1551,6 +1589,43 @@ export default function BookingFlowRight() {
                 );
               })}
             </div>
+            {planetariumPlaces.length > 0 && (
+              <section className="mt-5 border-t border-slate-200 pt-5">
+                <div className="flex items-start justify-between gap-3">
+                  <div>
+                    <h3 className="flex items-center gap-2 text-base font-bold text-slate-800">
+                      <Ticket size={17} className="text-[#994113]" />
+                      Other activities
+                      <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-bold uppercase text-slate-500">
+                        Optional
+                      </span>
+                    </h3>
+                    <p className="mt-1 text-xs text-slate-500">
+                      Select one or more activities. You can also continue with
+                      Entry Fee only.
+                    </p>
+                  </div>
+                </div>
+                <div className="mt-3 max-h-[42vh] space-y-3 overflow-y-auto pr-1">
+                  {planetariumPlaces.map((venue) => (
+                    <AnnexureOptionRow
+                      key={venue.id}
+                      venue={venue}
+                      value={annexureDraftItems[venue.id]}
+                      onShowTerms={() => setShowVenueTerms(true)}
+                      onChange={(nextValue) =>
+                        setAnnexureDraftItems((current) => {
+                          const next = { ...current };
+                          if (nextValue) next[venue.id] = nextValue;
+                          else delete next[venue.id];
+                          return next;
+                        })
+                      }
+                    />
+                  ))}
+                </div>
+              </section>
+            )}
             <div className="mt-4 flex items-center justify-between rounded-xl bg-slate-50 px-4 py-3 text-sm font-semibold text-slate-700">
               <span>
                 Selected tickets
@@ -1568,9 +1643,17 @@ export default function BookingFlowRight() {
                   {selectedEntryFeeTotals.cgst.toFixed(2)} · SGST ₹
                   {selectedEntryFeeTotals.sgst.toFixed(2)}
                 </span>
+                {selectedAnnexureItems.length > 0 && (
+                  <span className="mt-1 block text-xs font-medium text-slate-500">
+                    Activities: ₹{annexurePayableTotal.toFixed(2)}
+                  </span>
+                )}
               </span>
               <span className="text-[#994113]">
-                ₹{selectedEntryFeeTotals.total.toFixed(2)}
+                ₹
+                {(
+                  selectedEntryFeeTotals.total + annexurePayableTotal
+                ).toFixed(2)}
               </span>
             </div>
             {bookingError && (
@@ -1587,6 +1670,7 @@ export default function BookingFlowRight() {
                 onClick={() => {
                   setSelectedEntryFeeGroup(null);
                   setIsDirectEntryFeeModalDismissed(true);
+                  setAnnexureDraftItems({});
                 }}
                 className="rounded-xl border border-slate-300 px-4 py-3 font-semibold text-slate-700 hover:bg-slate-50"
               >
@@ -1620,7 +1704,27 @@ export default function BookingFlowRight() {
                   }
                   if (selectedEntryFees.length) {
                     setBookingError("");
-                    startBookingForEntryFee(selectedEntryFees);
+                    if (selectedAnnexureItems.length) {
+                      const invalidActivity = selectedAnnexureItems.some(
+                        (item) =>
+                          !item.slotDateTime ||
+                          item.amount == null ||
+                          (item.rateMode === "headcount" &&
+                            Number(item.persons || 0) +
+                              Number(item.students || 0) <
+                              1),
+                      );
+                      if (invalidActivity) {
+                        setBookingError(
+                          "Please complete the selected optional activity details and slot.",
+                        );
+                        return;
+                      }
+                      setPendingEntryFeeBooking(selectedEntryFees);
+                      startBookingForAnnexureOptions(selectedEntryFees);
+                    } else {
+                      finishEntryFeeBooking(selectedEntryFees);
+                    }
                   }
                 }}
                 className="rounded-xl bg-linear-to-r from-jaipur-dark to-[#994113] px-5 py-3 font-bold text-white transition-opacity disabled:cursor-not-allowed disabled:opacity-50"

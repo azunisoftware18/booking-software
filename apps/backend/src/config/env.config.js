@@ -82,6 +82,22 @@ export const envConfig = {
   ATOM_KOTA_RESPONSE_DECRYPTION_KEY: process.env.ATOM_KOTA_RESPONSE_DECRYPTION_KEY,
   ATOM_KOTA_RESPONSE_HASH_KEY: process.env.ATOM_KOTA_RESPONSE_HASH_KEY,
 
+  // Udaipur credentials
+  ATOM_UDAIPUR_MERCHANT_ID: process.env.ATOM_UDAIPUR_MERCHANT_ID,
+  ATOM_UDAIPUR_PASSWORD: process.env.ATOM_UDAIPUR_PASSWORD,
+  ATOM_UDAIPUR_PRODUCT_CODE: process.env.ATOM_UDAIPUR_PRODUCT_CODE,
+  ATOM_UDAIPUR_REQUEST_ENCRYPTION_KEY: process.env.ATOM_UDAIPUR_REQUEST_ENCRYPTION_KEY,
+  ATOM_UDAIPUR_RESPONSE_DECRYPTION_KEY: process.env.ATOM_UDAIPUR_RESPONSE_DECRYPTION_KEY,
+  ATOM_UDAIPUR_RESPONSE_HASH_KEY: process.env.ATOM_UDAIPUR_RESPONSE_HASH_KEY,
+
+  // Bikaner credentials
+  ATOM_BIKANER_MERCHANT_ID: process.env.ATOM_BIKANER_MERCHANT_ID,
+  ATOM_BIKANER_PASSWORD: process.env.ATOM_BIKANER_PASSWORD,
+  ATOM_BIKANER_PRODUCT_CODE: process.env.ATOM_BIKANER_PRODUCT_CODE,
+  ATOM_BIKANER_REQUEST_ENCRYPTION_KEY: process.env.ATOM_BIKANER_REQUEST_ENCRYPTION_KEY,
+  ATOM_BIKANER_RESPONSE_DECRYPTION_KEY: process.env.ATOM_BIKANER_RESPONSE_DECRYPTION_KEY,
+  ATOM_BIKANER_RESPONSE_HASH_KEY: process.env.ATOM_BIKANER_RESPONSE_HASH_KEY,
+
   // Shared Atom URLs
   ATOM_AUTH_URL:
     process.env.ATOM_AUTH_URL ||
@@ -114,6 +130,8 @@ export const getAtomCredentials = (locationName) => {
   const isJaipur = values.some((value) => value.includes("JAIPUR"));
   const isJodhpur = values.some((value) => value.includes("JODHPUR"));
   const isKota = values.some((value) => value.includes("KOTA"));
+  const isUdaipur = values.some((value) => value.includes("UDAIPUR"));
+  const isBikaner = values.some((value) => value.includes("BIKANER"));
 
   if (isJaipur) {
     return {
@@ -145,6 +163,28 @@ export const getAtomCredentials = (locationName) => {
       requestEncryptionKey: envConfig.ATOM_KOTA_REQUEST_ENCRYPTION_KEY,
       responseDecryptionKey: envConfig.ATOM_KOTA_RESPONSE_DECRYPTION_KEY,
       responseHashKey: envConfig.ATOM_KOTA_RESPONSE_HASH_KEY,
+    }
+  }
+
+  if (isUdaipur) {
+    return {
+      merchantId: envConfig.ATOM_UDAIPUR_MERCHANT_ID,
+      password: envConfig.ATOM_UDAIPUR_PASSWORD,
+      productCode: envConfig.ATOM_UDAIPUR_PRODUCT_CODE,
+      requestEncryptionKey: envConfig.ATOM_UDAIPUR_REQUEST_ENCRYPTION_KEY,
+      responseDecryptionKey: envConfig.ATOM_UDAIPUR_RESPONSE_DECRYPTION_KEY,
+      responseHashKey: envConfig.ATOM_UDAIPUR_RESPONSE_HASH_KEY,
+    }
+  }
+
+  if (isBikaner) {
+    return {
+      merchantId: envConfig.ATOM_BIKANER_MERCHANT_ID,
+      password: envConfig.ATOM_BIKANER_PASSWORD,
+      productCode: envConfig.ATOM_BIKANER_PRODUCT_CODE,
+      requestEncryptionKey: envConfig.ATOM_BIKANER_REQUEST_ENCRYPTION_KEY,
+      responseDecryptionKey: envConfig.ATOM_BIKANER_RESPONSE_DECRYPTION_KEY,
+      responseHashKey: envConfig.ATOM_BIKANER_RESPONSE_HASH_KEY,
     }
   }
 

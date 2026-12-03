@@ -89,7 +89,12 @@ class TicketService {
       doc.on("end", () => resolve(Buffer.concat(buffers)))
     );
 
-    if (booking.bookingType === "ANNEXURE") {
+    const isCombinedAnnexureBooking =
+      booking.bookingType === "ANNEXURE" &&
+      Array.isArray(booking.tickets) &&
+      booking.tickets.length > 0;
+
+    if (booking.bookingType === "ANNEXURE" && !isCombinedAnnexureBooking) {
       const activityQrImage = booking.activityQrCode
         ? await QRCode.toDataURL(booking.activityQrCode, {
             width: 400,
@@ -101,7 +106,19 @@ class TicketService {
       return pdfPromise;
     }
 
-    const isEntryFeeBooking = booking.bookingType === "ENTRY_FEE";
+    if (isCombinedAnnexureBooking) {
+      const activityQrImage = booking.activityQrCode
+        ? await QRCode.toDataURL(booking.activityQrCode, {
+            width: 400,
+            margin: 1,
+          })
+        : null;
+      TicketService._drawAnnexureReceipt(doc, booking, activityQrImage);
+      doc.addPage();
+    }
+
+    const isEntryFeeBooking =
+      booking.bookingType === "ENTRY_FEE" || isCombinedAnnexureBooking;
     const isGroupBooking = !isEntryFeeBooking && booking.tickets.length > 1;
     const entryFeeTicketGroups = isEntryFeeBooking
       ? [
@@ -1061,6 +1078,7 @@ class TicketService {
     const ticketPrice = Number(ticket.type?.price || 0) * quantity;
     const savedBookingAmount = Number(booking.totalAmount);
     const price =
+      booking.bookingType !== "ANNEXURE" &&
       total === 1 &&
       Number.isFinite(savedBookingAmount) &&
       savedBookingAmount > 0

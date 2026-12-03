@@ -26,6 +26,7 @@ function getTicketGstGroups(tickets = []) {
     const group = groups.get(key) || {
       id: type.id,
       name: type.name,
+      price: total,
       quantity: 0,
       base: 0,
       cgst: 0,
@@ -197,7 +198,8 @@ function SuccessContent() {
           timeZone: visitTimeZone,
         })
       : "-";
-  const ticketGstGroups = getTicketGstGroups(booking?.tickets).filter(
+  const allTicketGroups = getTicketGstGroups(booking?.tickets);
+  const ticketGstGroups = allTicketGroups.filter(
     (group) => group.taxPercent > 0,
   );
   const formatAmount = (amount) =>
@@ -370,6 +372,32 @@ function SuccessContent() {
                   </div>
                 </div>
               )}
+            {booking?.tickets?.length > 0 && (
+              <div className="mt-4 border-t border-gold/10 px-4 pt-3 text-left">
+                <p className="mb-2 text-[10px] font-bold uppercase tracking-wider text-gray-400">
+                  Entry tickets
+                </p>
+                <div className="space-y-2">
+                  {allTicketGroups.map((ticket) => (
+                    <div
+                      key={ticket.id || `${ticket.name}-${ticket.taxPercent}`}
+                      className="flex justify-between gap-3 text-xs"
+                    >
+                      <span className="font-semibold text-royal-blue">
+                        {ticket.name} x {ticket.quantity}
+                      </span>
+                      <span className="shrink-0 font-bold text-jaipur-dark">
+                        ₹
+                        {(
+                          Number(ticket.price || 0) *
+                          Number(ticket.quantity || 0)
+                        ).toLocaleString("en-IN")}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
             {booking?.bookingType !== "ANNEXURE" &&
               ticketGstGroups.some((group) => group.taxPercent > 0) && (
                 <div className="mt-3 border-t border-gold/10 px-4 pt-3 text-left">
