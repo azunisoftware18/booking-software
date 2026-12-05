@@ -1651,8 +1651,8 @@ export default function BookingFlowRight() {
                       </span>
                     </h3>
                     <p className="mt-1 text-xs text-slate-500">
-                      Select one or more activities. You can also continue with
-                      Entry Fee only.
+                      Entry Fee is optional. Book activities on their own or
+                      combine them with an Entry Fee.
                     </p>
                   </div>
                 </div>
@@ -1678,7 +1678,7 @@ export default function BookingFlowRight() {
             )}
             <div className="mt-4 flex items-center justify-between rounded-xl bg-slate-50 px-4 py-3 text-sm font-semibold text-slate-700">
               <span>
-                Selected tickets
+                Entry fee tickets
                 <span className="ml-2 text-slate-500">
                   (
                   {activeEntryFeeGroup.entryFees.reduce(
@@ -1730,9 +1730,10 @@ export default function BookingFlowRight() {
                 type="button"
                 disabled={
                   isMondayClosureDay ||
-                  !Object.values(selectedEntryFeeQuantities).some(
+                  (!Object.values(selectedEntryFeeQuantities).some(
                     (quantity) => Number(quantity) > 0,
-                  )
+                  ) &&
+                    selectedAnnexureItems.length === 0)
                 }
                 onClick={() => {
                   const selectedEntryFees = activeEntryFeeGroup.entryFees
@@ -1752,29 +1753,32 @@ export default function BookingFlowRight() {
                   ) {
                     return;
                   }
-                  if (selectedEntryFees.length) {
-                    setBookingError("");
-                    if (selectedAnnexureItems.length) {
-                      const invalidActivity = selectedAnnexureItems.some(
-                        (item) =>
-                          !item.slotDateTime ||
-                          item.amount == null ||
-                          (item.rateMode === "headcount" &&
-                            Number(item.persons || 0) +
-                              Number(item.students || 0) <
-                              1),
+                  setBookingError("");
+                  if (selectedAnnexureItems.length) {
+                    const invalidActivity = selectedAnnexureItems.some(
+                      (item) =>
+                        !item.slotDateTime ||
+                        item.amount == null ||
+                        (item.rateMode === "duration" &&
+                          (!item.durationHours ||
+                            !hasRequiredDurationDetails(item))) ||
+                        (item.endDate && item.endDate < item.date) ||
+                        (item.rateMode === "headcount" &&
+                          Number(item.persons || 0) +
+                            Number(item.students || 0) <
+                            1),
+                    );
+                    if (invalidActivity) {
+                      setBookingError(
+                        "Please complete the selected activity details and slot.",
                       );
-                      if (invalidActivity) {
-                        setBookingError(
-                          "Please complete the selected optional activity details and slot.",
-                        );
-                        return;
-                      }
-                      setPendingEntryFeeBooking(selectedEntryFees);
-                      startBookingForAnnexureOptions(selectedEntryFees);
-                    } else {
-                      finishEntryFeeBooking(selectedEntryFees);
+                      return;
                     }
+
+                    setPendingEntryFeeBooking(selectedEntryFees);
+                    startBookingForAnnexureOptions(selectedEntryFees);
+                  } else if (selectedEntryFees.length) {
+                    finishEntryFeeBooking(selectedEntryFees);
                   }
                 }}
                 className="rounded-xl bg-linear-to-r from-jaipur-dark to-[#994113] px-5 py-3 font-bold text-white transition-opacity disabled:cursor-not-allowed disabled:opacity-50"
