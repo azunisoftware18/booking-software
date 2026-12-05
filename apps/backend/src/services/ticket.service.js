@@ -1476,7 +1476,7 @@ class TicketService {
         ["Venue", item.place?.name],
         [
           "Program date",
-          `${dateRange}${timeText} · ${dayCount} ${dayCount === 1 ? "day" : "days"}`,
+          `${dateRange}${timeText}`,
         ],
         ["Booking details", bookingDetails],
         ["School / Institution", item.placeOrSchoolName],
