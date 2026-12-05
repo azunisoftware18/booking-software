@@ -291,7 +291,7 @@ class SlotService {
         { status: "PAID" },
         {
           status: "PENDING",
-          expiresAt: { gt: now },
+          OR: [{ expiresAt: null }, { expiresAt: { gt: now } }],
         },
       ],
     };
@@ -327,6 +327,7 @@ class SlotService {
         select: {
           slotDateTime: true,
           seatCount: true,
+          durationHours: true,
         },
       }),
     ]);
@@ -363,6 +364,9 @@ class SlotService {
         },
         0,
       );
+      const isReserved = annexureBookings.some((booking) => {
+        return booking.durationHours != null;
+      });
 
       const booked = bookedRegularSeats + bookedAnnexureSeats;
       const available = Math.max(capacity - booked, 0);
@@ -386,6 +390,7 @@ class SlotService {
         capacity,
         booked,
         available,
+        isReserved,
         status,
       };
     });

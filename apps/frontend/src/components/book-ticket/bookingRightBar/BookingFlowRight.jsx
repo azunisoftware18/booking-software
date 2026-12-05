@@ -1485,7 +1485,7 @@ export default function BookingFlowRight() {
         selectedAnnexure &&
         selectedAnnexure.annexure !== "C" && (
           <div
-            className="fixed inset-0 z-2200 flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-sm"
+            className="fixed inset-0 z-[2200] flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-sm"
             role="dialog"
             aria-modal="true"
             aria-labelledby="venue-terms-title"
@@ -1831,7 +1831,7 @@ export default function BookingFlowRight() {
       </AnimatePresence>
       {isMondayClosureDay && !isMondayClosureDismissed && (
         <div
-          className="fixed inset-0 z-3000 flex items-center justify-center bg-slate-950/70 p-4 backdrop-blur-sm"
+          className="fixed inset-0 z-[3000] flex items-center justify-center bg-slate-950/70 p-4 backdrop-blur-sm"
           role="dialog"
           aria-modal="true"
           aria-labelledby="monday-closure-title"
@@ -1943,8 +1943,8 @@ function AnnexureOptionRow({ venue, value, onChange, onShowTerms }) {
     }
 
     const defaultDuration = venue.rate4Hours != null ? 4 : 8;
-    const defaultPersons = 0;
-    const defaultStudents = 0;
+    const defaultPersons = venue.ratePerPerson != null ? 1 : 0;
+    const defaultStudents = venue.ratePerStudent != null ? 1 : 0;
     const initialAmount =
       rateMode === "duration"
         ? defaultDuration === 4
@@ -2229,7 +2229,7 @@ function AnnexureOptionRow({ venue, value, onChange, onShowTerms }) {
           <label className="text-xs font-semibold text-slate-600 sm:col-span-2">
             <span className="flex items-center gap-1">
               <CalendarDays size={14} />
-              Program date
+              Visit date
             </span>
             <WeekdayDatePicker
               minDate={today}
@@ -2303,7 +2303,10 @@ function AnnexureOptionRow({ venue, value, onChange, onShowTerms }) {
 
                     const isExpired = status === "expired";
 
-                    const isFull = Number(slot.available ?? 0) <= 0;
+                    const isReserved =
+                      rateMode === "duration" && slot.isReserved === true;
+                    const isFull =
+                      isReserved || Number(slot.available ?? 0) <= 0;
 
                     const isDisabled = isExpired || isFull;
                     return (
@@ -2339,7 +2342,9 @@ function AnnexureOptionRow({ venue, value, onChange, onShowTerms }) {
                               : "text-slate-500 group-hover:text-[#994113]"
                           }`}
                         >
-                          {slot.available} / {slot.capacity} seats
+                          {isReserved
+                            ? "Already booked"
+                            : `${slot.available} / ${slot.capacity} seats`}
                         </span>
 
                         {isSelected && (

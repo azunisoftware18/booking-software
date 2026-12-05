@@ -425,11 +425,18 @@ class BookingService {
                 { status: "PAID" },
                 {
                   status: "PENDING",
-                  expiresAt: { gt: now },
+                  OR: [{ expiresAt: null }, { expiresAt: { gt: now } }],
                 },
               ],
             };
-            const [regularBookings, annexureReservations] = await Promise.all([
+            const dayStart = new Date(`${slotDate}T00:00:00.000Z`);
+            const nextDayStart = new Date(dayStart);
+            nextDayStart.setUTCDate(nextDayStart.getUTCDate() + 1);
+            const [
+              regularBookings,
+              annexureReservations,
+              durationReservation,
+            ] = await Promise.all([
               tx.booking.findMany({
                 where: {
                   placeId: place.id,
@@ -445,9 +452,29 @@ class BookingService {
                   slotDateTime: itemSlotDate,
                   booking: { is: activeStatusFilter },
                 },
-                select: { seatCount: true },
+                select: { seatCount: true, durationHours: true },
               }),
+              isDurationBooking
+                ? tx.bookingAnnexureItem.findFirst({
+                    where: {
+                      placeId: place.id,
+                      slotDateTime: {
+                        gte: dayStart,
+                        lt: nextDayStart,
+                      },
+                      durationHours: { not: null },
+                      booking: { is: activeStatusFilter },
+                    },
+                    select: { id: true },
+                  })
+                : Promise.resolve(null),
             ]);
+            if (durationReservation) {
+              throw ApiError.conflict(
+                `${place.name} is already booked on ${slotDate}`
+              );
+            }
+
             const usedSeats =
               regularBookings.reduce(
                 (sum, booking) => sum + booking.totalSeats,
@@ -681,7 +708,10 @@ class BookingService {
                 { status: "PAID" },
                 {
                   status: "PENDING",
-                  expiresAt: { gt: new Date() },
+                  OR: [
+                    { expiresAt: null },
+                    { expiresAt: { gt: new Date() } },
+                  ],
                 },
               ],
             },
