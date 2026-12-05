@@ -2391,7 +2391,7 @@ function AnnexureOptionRow({ venue, value, onChange, onShowTerms }) {
           <label className="text-xs font-semibold text-slate-600 sm:col-span-2">
             <span className="flex items-center gap-1">
               <CalendarDays size={14} />
-              Visit date
+              Program date
             </span>
             <WeekdayDatePicker
               minDate={today}
