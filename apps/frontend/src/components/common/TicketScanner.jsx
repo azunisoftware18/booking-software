@@ -14,7 +14,8 @@ import {
   Upload,
   FileImage,
   FileText,
-  XCircle
+  XCircle,
+  Bluetooth,
 } from "lucide-react";
 
 export default function TicketScanner() {
@@ -23,12 +24,14 @@ export default function TicketScanner() {
   const [cameraError, setCameraError] = useState(null);
   const [isMobile, setIsMobile] = useState(false);
   const [activeTab, setActiveTab] = useState("camera");
+  const [hardwareCode, setHardwareCode] = useState("");
   const [selectedFile, setSelectedFile] = useState(null);
   const [isProcessing, setIsProcessing] = useState(false);
   const [uploadPreview, setUploadPreview] = useState(null);
   const scannerRef = useRef(null);
   const readerContainerRef = useRef(null);
   const fileInputRef = useRef(null);
+  const hardwareInputRef = useRef(null);
 
   // Check if device is mobile
   useEffect(() => {
@@ -49,6 +52,12 @@ export default function TicketScanner() {
       }
     };
   }, [activeTab]);
+
+  useEffect(() => {
+    if (activeTab === "external" && !isProcessing) {
+      hardwareInputRef.current?.focus();
+    }
+  }, [activeTab, isProcessing, result]);
 
   const startScanner = async () => {
     if (!readerContainerRef.current || activeTab !== "camera") return;
@@ -160,6 +169,18 @@ export default function TicketScanner() {
         data: null,
       });
     }
+  };
+
+  const handleExternalScan = async (event) => {
+    event.preventDefault();
+    const qrCode = hardwareCode.trim();
+    if (!qrCode || isProcessing) return;
+
+    setHardwareCode("");
+    setResult(null);
+    setIsProcessing(true);
+    await processTicket(qrCode);
+    setIsProcessing(false);
   };
 
   // Handle file upload (PDF/Image)
@@ -311,6 +332,22 @@ export default function TicketScanner() {
             >
               <Upload className="w-5 h-5 inline mr-2" />
               Upload File
+            </button>
+            <button
+              onClick={() => {
+                setActiveTab("external");
+                stopScanner();
+                setResult(null);
+                clearUpload();
+              }}
+              className={`flex-1 py-4 text-center font-semibold transition-all ${
+                activeTab === "external"
+                  ? "text-gray-600 border-b-2 border-gray-600 bg-gray-50"
+                  : "text-slate-500 hover:text-slate-700"
+              }`}
+            >
+              <Bluetooth className="w-5 h-5 inline mr-2" />
+              Bluetooth Scanner
             </button>
           </div>
 
@@ -504,6 +541,50 @@ export default function TicketScanner() {
                     </p>
                   </div>
                 )}
+              </div>
+            )}
+
+            {activeTab === "external" && (
+              <div className="space-y-4">
+                <div className="rounded-xl border border-blue-100 bg-blue-50 p-4 text-sm text-blue-900">
+                  <p className="font-semibold">Connect TVS-i203G BT</p>
+                  <ol className="mt-2 list-inside list-decimal space-y-1 text-xs">
+                    <li>Pair the scanner from your computer&apos;s Bluetooth settings.</li>
+                    <li>Set it to Bluetooth HID/Keyboard mode.</li>
+                    <li>Scan a ticket QR code; configure the scanner to send Enter after each scan.</li>
+                    <li>You can also enter a full Ticket ID or Booking ID manually.</li>
+                  </ol>
+                </div>
+                <form onSubmit={handleExternalScan} className="space-y-3">
+                  <label
+                    htmlFor="external-ticket-code"
+                    className="block text-sm font-semibold text-slate-700"
+                  >
+                    Scan QR or enter Ticket/Booking ID
+                  </label>
+                  <input
+                    id="external-ticket-code"
+                    ref={hardwareInputRef}
+                    type="text"
+                    value={hardwareCode}
+                    onChange={(event) => setHardwareCode(event.target.value)}
+                    placeholder="Scan QR code or type the full ID"
+                    autoComplete="off"
+                    className="w-full rounded-xl border border-slate-300 px-4 py-3 font-mono text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
+                    disabled={isProcessing}
+                  />
+                  <Button
+                    type="submit"
+                    text={isProcessing ? "Verifying..." : "Verify Ticket"}
+                    iconPosition="left"
+                    icon={ScanLine}
+                    disabled={!hardwareCode.trim() || isProcessing}
+                    className="w-full"
+                  />
+                </form>
+                <p className="text-xs text-slate-500">
+                  If the scanner does not send Enter automatically, click Verify Ticket after the code appears.
+                </p>
               </div>
             )}
 

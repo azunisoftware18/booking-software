@@ -135,7 +135,10 @@ static get createBooking() {
   static get publicReceiptDownload() {
     return {
       params: z.object({ bookingId: z.string().uuid() }),
-      query: z.object({ receiptToken: z.string().min(1) }),
+      query: z.object({
+        receiptToken: z.string().min(1),
+        format: z.enum(["a4", "thermal"]).optional(),
+      }),
     };
   }
 

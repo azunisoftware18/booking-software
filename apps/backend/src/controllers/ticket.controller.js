@@ -14,8 +14,9 @@ class TicketController {
   }
   static async download(req, res) {
     const { bookingId } = req.params;
+    const format = req.query.format === "a4" ? "a4" : "thermal";
 
-    const pdfBuffer = await TicketService.generatePDF(bookingId);
+    const pdfBuffer = await TicketService.generatePDF(bookingId, { format });
 
     res.setHeader("Content-Type", "application/pdf");
 
@@ -30,7 +31,8 @@ class TicketController {
     const { bookingId } = req.params;
     await BookingService.getPublicReceipt(bookingId, req.query.receiptToken);
 
-    const pdfBuffer = await TicketService.generatePDF(bookingId);
+    const format = req.query.format === "a4" ? "a4" : "thermal";
+    const pdfBuffer = await TicketService.generatePDF(bookingId, { format });
     res.setHeader("Content-Type", "application/pdf");
     res.setHeader(
       "Content-Disposition",

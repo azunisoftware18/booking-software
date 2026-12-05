@@ -10,6 +10,7 @@ import VisitorChart from "@/components/common/VisitorChart";
 import { useTickets } from "@/lib/queries/useTickets";
 import { useBookings } from "@/lib/queries/useBooking";
 import { useSlots } from "@/lib/queries/useSlot";
+import { useTicketTypes } from "@/lib/queries/useTicketType";
 
 const REVENUE_STATUSES = new Set(["PAID", "COMPLETED"]);
 const indiaDateFormatter = new Intl.DateTimeFormat("en-US", {
@@ -47,6 +48,11 @@ export default function Page() {
   const currentUser = useSelector((state) => state.auth?.user);
   const isLocationAdmin = currentUser?.role?.roleCode === "LOCATION_ADMIN";
   const todayInIndia = getIndiaDateKey(new Date());
+  const {
+    data: ticketTypes,
+    isLoading: isLoadingTicketTypes,
+    isError: isTicketTypesError,
+  } = useTicketTypes(undefined, false, isLocationAdmin);
 
   const todayEarningsByLocation = useMemo(() => {
     const earnings = new Map();
@@ -75,6 +81,7 @@ export default function Page() {
         id: locationId,
         name: locationName,
         amount: 0,
+        paymentMethods: { ONLINE: 0, CASH: 0, UPI: 0 },
       };
       const createdAt = new Date(booking.createdAt);
 
@@ -84,7 +91,13 @@ export default function Page() {
         (REVENUE_STATUSES.has(booking.status) ||
           REVENUE_STATUSES.has(booking.paymentStatus))
       ) {
-        locationEarnings.amount += Number(booking.totalAmount || 0);
+        const amount = Number(booking.totalAmount || 0);
+        const paymentMethod = String(booking.paymentMethod || "CASH")
+          .toUpperCase();
+        locationEarnings.amount += amount;
+        if (Object.hasOwn(locationEarnings.paymentMethods, paymentMethod)) {
+          locationEarnings.paymentMethods[paymentMethod] += amount;
+        }
       }
 
       earnings.set(locationId, locationEarnings);
@@ -98,11 +111,115 @@ export default function Page() {
           currentUser?.location?.city ||
           "Your location",
         amount: 0,
+        paymentMethods: { ONLINE: 0, CASH: 0, UPI: 0 },
       });
     }
 
     return [...earnings.values()].sort((a, b) => a.name.localeCompare(b.name));
   }, [bookings, currentUser, isLocationAdmin, todayInIndia]);
+
+  const todayBookingBreakdown = useMemo(() => {
+    const entryFeeCategories = new Map(
+      (ticketTypes || []).map((ticketType) => [
+        ticketType.id,
+        {
+          id: ticketType.id,
+          name: ticketType.name,
+          ticketCount: 0,
+          bookingIds: new Set(),
+        },
+      ]),
+    );
+    const otherActivities = new Map();
+    const entryFeeBookingIds = new Set();
+    const otherActivityBookingIds = new Set();
+    let totalEntryFeeTickets = 0;
+    let totalActivityParticipants = 0;
+    const assignedLocationId =
+      currentUser?.locationId || currentUser?.location?.id;
+
+    (bookings || []).forEach((booking) => {
+      if (
+        isLocationAdmin &&
+        assignedLocationId &&
+        String(booking.locationId) !== String(assignedLocationId)
+      ) {
+        return;
+      }
+
+      const createdAt = new Date(booking.createdAt);
+      if (
+        Number.isNaN(createdAt.getTime()) ||
+        getIndiaDateKey(createdAt) !== todayInIndia ||
+        !(
+          REVENUE_STATUSES.has(booking.status) ||
+          REVENUE_STATUSES.has(booking.paymentStatus)
+        )
+      ) {
+        return;
+      }
+
+      (booking.tickets || []).forEach((ticket) => {
+        const categoryName = ticket.type?.name;
+        if (!categoryName) return;
+
+        const categoryId = ticket.type?.id || ticket.typeId || categoryName;
+        const category = entryFeeCategories.get(categoryId) || {
+          id: categoryId,
+          name: categoryName,
+          ticketCount: 0,
+          bookingIds: new Set(),
+        };
+        category.ticketCount += 1;
+        category.bookingIds.add(booking.id);
+        entryFeeCategories.set(categoryId, category);
+        entryFeeBookingIds.add(booking.id);
+        totalEntryFeeTickets += 1;
+      });
+
+      (booking.annexureItems || []).forEach((item) => {
+        const place = item.place || {};
+        const activityName =
+          place.name || item.otherProgramType || item.programType;
+        if (!activityName) return;
+
+        const activityId = place.id || activityName;
+        const activity = otherActivities.get(activityId) || {
+          id: activityId,
+          name: activityName,
+          annexure: place.annexure,
+          annexureOption: place.annexureOption,
+          bookingIds: new Set(),
+          seatCount: 0,
+        };
+        activity.bookingIds.add(booking.id);
+        const seatCount = Number(item.seatCount || 0);
+        activity.seatCount += seatCount;
+        otherActivityBookingIds.add(booking.id);
+        totalActivityParticipants += seatCount;
+        otherActivities.set(activityId, activity);
+      });
+    });
+
+    return {
+      totalEntryFeeTickets,
+      totalEntryFeeBookings: entryFeeBookingIds.size,
+      totalOtherActivityBookings: otherActivityBookingIds.size,
+      totalActivityParticipants,
+      entryFeeCategories: [...entryFeeCategories.values()]
+        .map(({ bookingIds, ...category }) => ({
+          ...category,
+          bookingCount: bookingIds.size,
+        }))
+        .sort((a, b) => a.name.localeCompare(b.name)),
+      otherActivities: [...otherActivities.values()]
+        .map(({ bookingIds, ...activity }) => ({
+          ...activity,
+          bookingCount: bookingIds.size,
+        }))
+        .sort((a, b) => a.name.localeCompare(b.name)),
+    };
+  }, [bookings, currentUser, isLocationAdmin, ticketTypes, todayInIndia]);
 
   // =====================
   // TOTAL REVENUE
@@ -235,20 +352,17 @@ export default function Page() {
         ) : todayEarningsByLocation.length ? (
           <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
             {todayEarningsByLocation.map((location) => (
-              <div
-                key={location.id}
-                className="group rounded-xl border border-slate-200/80 bg-white p-4 shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:border-blue-200 hover:shadow-md"
-              >
-                <div className="flex min-w-0 items-center gap-2.5">
-                  <span className="shrink-0 rounded-lg bg-slate-100 p-2 text-slate-600 transition-colors group-hover:bg-blue-50 group-hover:text-blue-700">
-                    <MapPin size={16} aria-hidden="true" />
-                  </span>
-                  <span className="truncate text-sm font-semibold text-slate-700">
-                    {location.name}
-                  </span>
-                </div>
-                <div className="mt-4 flex items-end justify-between gap-2">
-                  <div>
+              <React.Fragment key={location.id}>
+                <div className="group rounded-xl border border-slate-200/80 bg-white p-4 shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:border-blue-200 hover:shadow-md">
+                  <div className="flex min-w-0 items-center gap-2.5">
+                    <span className="shrink-0 rounded-lg bg-slate-100 p-2 text-slate-600 transition-colors group-hover:bg-blue-50 group-hover:text-blue-700">
+                      <MapPin size={16} aria-hidden="true" />
+                    </span>
+                    <span className="truncate text-sm font-semibold text-slate-700">
+                      {location.name}
+                    </span>
+                  </div>
+                  <div className="mt-4">
                     <p className="text-xs font-medium text-slate-500">
                       Earned today
                     </p>
@@ -256,9 +370,29 @@ export default function Page() {
                       ₹{Number(location.amount).toLocaleString("en-IN")}
                     </p>
                   </div>
-                  
                 </div>
-              </div>
+
+                {isLocationAdmin &&
+                  ["CASH", "ONLINE", "UPI"].map((method) => (
+                    <div
+                      key={`${location.id}-${method}`}
+                      className="rounded-xl border border-slate-200/80 bg-white p-4 shadow-sm"
+                    >
+                      <p className="text-sm font-semibold text-slate-600">
+                        {method} Income
+                      </p>
+                      <p className="mt-2 text-2xl font-extrabold tracking-tight text-slate-900">
+                        ₹
+                        {Number(
+                          location.paymentMethods[method],
+                        ).toLocaleString("en-IN")}
+                      </p>
+                      <p className="mt-1 text-xs font-medium text-slate-500">
+                        Earned today
+                      </p>
+                    </div>
+                  ))}
+              </React.Fragment>
             ))}
           </div>
         ) : (
@@ -275,6 +409,152 @@ export default function Page() {
           </div>
         )}
       </section>
+
+      {isLocationAdmin && (
+        <>
+          <section
+            aria-labelledby="today-entry-fee-title"
+            className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6"
+          >
+            <div className="mb-5 border-b border-slate-100 pb-4">
+              <h2
+                id="today-entry-fee-title"
+                className="text-lg font-bold text-slate-900 sm:text-xl"
+              >
+                Entry Fee Categories
+              </h2>
+              <p className="mt-1 text-sm text-slate-500">
+                Today&apos;s paid entry fee bookings by category
+              </p>
+            </div>
+            {isLoadingTicketTypes ? (
+              <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+                {Array.from({ length: 4 }, (_, index) => (
+                  <div
+                    key={index}
+                    className="h-24 animate-pulse rounded-xl border border-slate-100 bg-white/80"
+                  />
+                ))}
+              </div>
+            ) : isTicketTypesError ? (
+              <p
+                role="alert"
+                className="rounded-xl border border-red-200 bg-red-50 px-4 py-8 text-center text-sm text-red-700"
+              >
+                Unable to load entry fee categories.
+              </p>
+            ) : (
+              <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+                <div className="rounded-xl border border-blue-200 bg-blue-50/60 p-4 shadow-sm">
+                  <p className="text-sm font-semibold text-blue-800">
+                    Total Entry Fee
+                  </p>
+                  <p className="mt-3 text-2xl font-extrabold tracking-tight text-slate-900">
+                    {todayBookingBreakdown.totalEntryFeeTickets.toLocaleString(
+                      "en-IN",
+                    )}
+                  </p>
+                  <p className="mt-1 text-xs font-medium text-slate-500">
+                    Tickets sold ·{" "}
+                    {todayBookingBreakdown.totalEntryFeeBookings.toLocaleString(
+                      "en-IN",
+                    )}{" "}
+                    bookings
+                  </p>
+                </div>
+                {todayBookingBreakdown.entryFeeCategories.length ? (
+                  todayBookingBreakdown.entryFeeCategories.map((category) => (
+                    <div
+                      key={category.id}
+                      className="rounded-xl border border-slate-200/80 bg-white p-4 shadow-sm"
+                    >
+                      <p className="truncate text-sm font-semibold text-slate-700">
+                        {category.name}
+                      </p>
+                      <p className="mt-3 text-2xl font-extrabold tracking-tight text-slate-900">
+                        {category.ticketCount.toLocaleString("en-IN")}
+                      </p>
+                      <p className="mt-1 text-xs font-medium text-slate-500">
+                        Tickets sold · {category.bookingCount} bookings
+                      </p>
+                    </div>
+                  ))
+                ) : (
+                  <p className="rounded-xl border border-dashed border-slate-200 px-4 py-8 text-center text-sm text-slate-500 sm:col-span-2 xl:col-span-3">
+                    No entry fee bookings recorded today.
+                  </p>
+                )}
+              </div>
+            )}
+          </section>
+
+          <section
+            aria-labelledby="today-other-activities-title"
+            className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6"
+          >
+            <div className="mb-5 border-b border-slate-100 pb-4">
+              <h2
+                id="today-other-activities-title"
+                className="text-lg font-bold text-slate-900 sm:text-xl"
+              >
+                Other Activities
+              </h2>
+              <p className="mt-1 text-sm text-slate-500">
+                Today&apos;s activity bookings and participant counts
+              </p>
+            </div>
+            <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+              <div className="rounded-xl border border-blue-200 bg-blue-50/60 p-4 shadow-sm">
+                <p className="text-sm font-semibold text-blue-800">
+                  Total Other Activities
+                </p>
+                <p className="mt-3 text-2xl font-extrabold tracking-tight text-slate-900">
+                  {todayBookingBreakdown.totalOtherActivityBookings.toLocaleString(
+                    "en-IN",
+                  )}
+                </p>
+                <p className="mt-1 text-xs font-medium text-slate-500">
+                  Bookings ·{" "}
+                  {todayBookingBreakdown.totalActivityParticipants.toLocaleString(
+                    "en-IN",
+                  )}{" "}
+                  participants
+                </p>
+              </div>
+              {todayBookingBreakdown.otherActivities.length ? (
+                todayBookingBreakdown.otherActivities.map((activity) => (
+                  <div
+                    key={activity.id}
+                    className="rounded-xl border border-slate-200/80 bg-white p-4 shadow-sm"
+                  >
+                    <p className="truncate text-sm font-semibold text-slate-700">
+                      {activity.name}
+                    </p>
+                    {(activity.annexure || activity.annexureOption) && (
+                      <p className="mt-1 text-xs font-medium text-slate-500">
+                        {[activity.annexure, activity.annexureOption]
+                          .filter(Boolean)
+                          .join(" · ")}
+                      </p>
+                    )}
+                    <p className="mt-3 text-2xl font-extrabold tracking-tight text-slate-900">
+                      {activity.bookingCount.toLocaleString("en-IN")}
+                    </p>
+                    <p className="mt-1 text-xs font-medium text-slate-500">
+                      Bookings · {activity.seatCount.toLocaleString("en-IN")}{" "}
+                      participants
+                    </p>
+                  </div>
+                ))
+              ) : (
+                <p className="rounded-xl border border-dashed border-slate-200 px-4 py-8 text-center text-sm text-slate-500 sm:col-span-2 xl:col-span-3">
+                  No other activity bookings recorded today.
+                </p>
+              )}
+            </div>
+          </section>
+        </>
+      )}
 
       {/* ===================== */}
       {/* VISITOR CHART */}

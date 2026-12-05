@@ -72,7 +72,7 @@ class TicketService {
     return tickets;
   }
 
-  static async generatePDF(bookingId) {
+  static async generatePDF(bookingId, { format = "thermal" } = {}) {
     const booking = await prisma.booking.findUnique({
       where: { id: bookingId },
       include: {
@@ -94,17 +94,23 @@ class TicketService {
 
     if (!booking) throw new Error("Booking not found");
 
-    const doc = new PDFDocument({ margin: 0, size: "A4" });
+    const isCombinedAnnexureBooking =
+      booking.bookingType === "ANNEXURE" &&
+      Array.isArray(booking.tickets) &&
+      booking.tickets.length > 0;
+    const isEntryFeeBooking =
+      booking.bookingType === "ENTRY_FEE" || isCombinedAnnexureBooking;
+    const thermalPageSize = [(72 * 72) / 25.4, 430];
+    const initialPageSize =
+      isEntryFeeBooking && !isCombinedAnnexureBooking && format !== "a4"
+        ? thermalPageSize
+        : "A4";
+    const doc = new PDFDocument({ margin: 0, size: initialPageSize });
     const buffers = [];
     doc.on("data", buffers.push.bind(buffers));
     const pdfPromise = new Promise((resolve) =>
       doc.on("end", () => resolve(Buffer.concat(buffers)))
     );
-
-    const isCombinedAnnexureBooking =
-      booking.bookingType === "ANNEXURE" &&
-      Array.isArray(booking.tickets) &&
-      booking.tickets.length > 0;
 
     if (booking.bookingType === "ANNEXURE" && !isCombinedAnnexureBooking) {
       const activityQrImage = booking.activityQrCode
@@ -126,11 +132,9 @@ class TicketService {
           })
         : null;
       TicketService._drawAnnexureReceipt(doc, booking, activityQrImage);
-      doc.addPage();
+      doc.addPage({ size: format === "a4" ? "A4" : thermalPageSize });
     }
 
-    const isEntryFeeBooking =
-      booking.bookingType === "ENTRY_FEE" || isCombinedAnnexureBooking;
     const isGroupBooking = !isEntryFeeBooking && booking.tickets.length > 1;
     const entryFeeTicketGroups = isEntryFeeBooking
       ? [
@@ -157,7 +161,7 @@ class TicketService {
       ticketsToPrint.map((item) =>
         QRCode.toDataURL(
           isEntryFeeBooking ? item.ticket.qrCode : item.qrCode,
-          { width: 400, margin: 1 }
+          { width: 600, margin: 4, errorCorrectionLevel: "H" }
         )
       )
     );
@@ -217,14 +221,10 @@ class TicketService {
       .join(", ");
 
     if (isEntryFeeBooking) {
-      const ticketsPerPage = 2;
-      const cardGap = 14;
-      const cardMargin = 24;
-      const cardHeight =
-        (doc.page.height - cardMargin * 2 - cardGap) / ticketsPerPage;
-
       for (let i = 0; i < ticketsToPrint.length; i++) {
-        if (i > 0 && i % ticketsPerPage === 0) doc.addPage();
+        if (i > 0) {
+          doc.addPage({ size: format === "a4" ? "A4" : thermalPageSize });
+        }
 
         TicketService._drawEntryFeeTicket(doc, {
           booking,
@@ -235,9 +235,10 @@ class TicketService {
           formattedTime,
           index: i,
           total: ticketsToPrint.length,
-          cardY: cardMargin + (i % ticketsPerPage) * (cardHeight + cardGap),
-          cardHeight,
+          cardY: format === "a4" ? 24 : 8,
+          cardHeight: doc.page.height - (format === "a4" ? 48 : 16),
           colors,
+          format,
         });
       }
     } else {
@@ -1101,13 +1102,15 @@ class TicketService {
       cardY,
       cardHeight,
       colors,
+      format,
     }
   ) {
     const pageWidth = doc.page.width;
-    const cardX = 28;
+    const isA4 = format === "a4";
+    const cardX = isA4 ? 28 : 12;
     const cardW = pageWidth - cardX * 2;
-    const contentX = cardX + 18;
-    const contentW = cardW - 36;
+    const contentX = cardX + (isA4 ? 18 : 10);
+    const contentW = cardW - (isA4 ? 36 : 20);
     const ticketPrice = Number(ticket.type?.price || 0) * quantity;
     const savedBookingAmount = Number(booking.totalAmount);
     const price =
@@ -1119,10 +1122,16 @@ class TicketService {
         : ticketPrice;
 
     doc
-      .roundedRect(cardX, cardY, cardW, cardHeight, 14)
+      .roundedRect(cardX, cardY, cardW, cardHeight, isA4 ? 14 : 8)
       .fillAndStroke("#ffffff", colors.gold);
     doc
-      .roundedRect(cardX + 7, cardY + 7, cardW - 14, cardHeight - 14, 10)
+      .roundedRect(
+        cardX + (isA4 ? 8 : 4),
+        cardY + (isA4 ? 8 : 4),
+        cardW - (isA4 ? 16 : 8),
+        cardHeight - (isA4 ? 16 : 8),
+        isA4 ? 10 : 6,
+      )
       .dash(3, { space: 3 })
       .lineWidth(0.5)
       .strokeColor(colors.gold)
@@ -1130,41 +1139,50 @@ class TicketService {
       .undash();
 
     if (fs.existsSync(LOGO_PATH)) {
-      doc.image(LOGO_PATH, contentX, cardY + 12, {
-        fit: [92, 40],
-        align: "left",
-        valign: "center",
-      });
+      const logoWidth = contentW;
+      doc.image(
+        LOGO_PATH,
+        (pageWidth - logoWidth) / 2,
+        cardY + (isA4 ? 18 : 10),
+        {
+          fit: [logoWidth, isA4 ? 120 : 42],
+        },
+      );
     }
 
+    const officialY = cardY + (isA4 ? 140 : 54);
+    const titleY = cardY + (isA4 ? 164 : 68);
+    const numberY = cardY + (isA4 ? 199 : 91);
+    const dividerY = cardY + (isA4 ? 228 : 107);
+
     doc
       .font("Helvetica-Bold")
-      .fontSize(8)
+      .fontSize(isA4 ? 10 : 7)
       .fillColor(colors.jaipurDark)
-      .text("OFFICIAL BOOKING TICKET", contentX, cardY + 17, {
+      .text("OFFICIAL BOOKING TICKET", contentX, officialY, {
         width: contentW,
         align: "center",
-        characterSpacing: 2,
+        characterSpacing: isA4 ? 2 : 1.2,
       })
-      .font("Times-Bold")
-      .fontSize(17)
+      .font("Helvetica-Bold")
+      .fontSize(isA4 ? 25 : 15)
       .fillColor(colors.royalBlue)
-      .text("Entry Ticket", contentX, cardY + 34, {
+      .text("Entry Ticket", contentX, titleY, {
         width: contentW,
         align: "center",
       })
       .font("Helvetica-Bold")
-      .fontSize(8)
+      .fontSize(isA4 ? 10 : 7)
       .fillColor(colors.jaipurDark)
-      .text(`TICKET ${index + 1} OF ${total}`, contentX, cardY + 57, {
+      .text(`TICKET ${index + 1} OF ${total}`, contentX, numberY, {
         width: contentW,
         align: "center",
-        characterSpacing: 1.5,
+        characterSpacing: isA4 ? 1.5 : 1,
       });
 
     doc
-      .moveTo(contentX, cardY + 76)
-      .lineTo(contentX + contentW, cardY + 76)
+      .moveTo(contentX, dividerY)
+      .lineTo(contentX + contentW, dividerY)
       .dash(2, { space: 3 })
       .lineWidth(0.6)
       .strokeColor(colors.gold)
@@ -1174,45 +1192,82 @@ class TicketService {
     const drawField = (label, value, x, y, width) => {
       doc
         .font("Helvetica-Bold")
-        .fontSize(7)
+        .fontSize(isA4 ? 9 : 6)
         .fillColor(colors.gray)
         .text(label.toUpperCase(), x, y, { width });
       doc
-        .font("Times-Bold")
-        .fontSize(10)
+        .font("Helvetica-Bold")
+        .fontSize(isA4 ? 14 : 9)
         .fillColor(colors.royalBlue)
-        .text(String(value ?? "-"), x, y + 10, {
+        .text(String(value ?? "-"), x, y + (isA4 ? 14 : 10), {
           width,
-          height: 15,
-          ellipsis: true,
+          height: isA4 ? 26 : 18,
         });
     };
 
-    const fieldGap = 18;
+    const fieldGap = isA4 ? 24 : 10;
     const fieldW = (contentW - fieldGap) / 2;
     const rightX = contentX + fieldW + fieldGap;
+    const detailsY = cardY + (isA4 ? 266 : 115);
     drawField(
       "Booking ID",
       String(booking.id || "").slice(-12).toUpperCase(),
       contentX,
-      cardY + 88,
+      detailsY,
       fieldW
     );
-    drawField("Phone", booking.phone || "-", rightX, cardY + 88, fieldW);
-    drawField("Date of Visit", formattedDate, contentX, cardY + 119, fieldW);
-    drawField("Visiting Time", formattedTime, rightX, cardY + 119, fieldW);
-    drawField(
-      "Ticket Type",
-      `${ticket.type?.name || "Entry Fee"} x ${quantity}`,
-      contentX,
-      cardY + 150,
-      fieldW
-    );
-    drawField("Entry Fee", `Rs ${price.toFixed(2)}`, rightX, cardY + 150, fieldW);
+    drawField("Phone", booking.phone || "-", rightX, detailsY, fieldW);
+    if (isA4) {
+      drawField("Date of Visit", formattedDate, contentX, detailsY + 58, fieldW);
+      drawField("Visiting Time", formattedTime, rightX, detailsY + 58, fieldW);
+      drawField(
+        "Ticket Type",
+        `${ticket.type?.name || "Entry Fee"} x ${quantity}`,
+        contentX,
+        detailsY + 116,
+        contentW,
+      );
+      drawField(
+        "Entry Fee",
+        `Rs ${price.toFixed(2)}`,
+        contentX,
+        detailsY + 158,
+        contentW,
+      );
+    } else {
+      drawField(
+        "Date of Visit",
+        formattedDate,
+        contentX,
+        cardY + 145,
+        contentW,
+      );
+      drawField(
+        "Visiting Time",
+        formattedTime,
+        contentX,
+        cardY + 175,
+        contentW,
+      );
+      drawField(
+        "Ticket Type",
+        `${ticket.type?.name || "Entry Fee"} x ${quantity}`,
+        contentX,
+        cardY + 205,
+        contentW,
+      );
+      drawField(
+        "Entry Fee",
+        `Rs ${price.toFixed(2)}`,
+        contentX,
+        cardY + 235,
+        contentW,
+      );
+    }
 
-    const qrSize = Math.min(94, cardHeight * 0.26);
+    const qrSize = isA4 ? 190 : 90;
     const qrX = (pageWidth - qrSize) / 2;
-    const qrY = cardY + 183;
+    const qrY = cardY + (isA4 ? 480 : 268);
     doc.rect(qrX - 5, qrY - 5, qrSize + 10, qrSize + 10).fill("#ffffff");
     doc.image(qrImage, qrX, qrY, { width: qrSize, height: qrSize });
 
@@ -1225,28 +1280,27 @@ class TicketService {
           ? `Scan once to admit all ${quantity} visitors`
           : "Scan this QR at entry gate",
         contentX,
-        qrY + qrSize + 5,
+        qrY + qrSize + (isA4 ? 14 : 7),
         {
           width: contentW,
           align: "center",
         }
       );
 
-    const footerY = cardY + cardHeight - 27;
+    const footerY = cardY + cardHeight - (isA4 ? 42 : 27);
     doc
-      .moveTo(contentX, footerY - 8)
-      .lineTo(contentX + contentW, footerY - 8)
+      .moveTo(contentX, footerY - (isA4 ? 14 : 8))
+      .lineTo(contentX + contentW, footerY - (isA4 ? 14 : 8))
       .dash(2, { space: 3 })
       .lineWidth(0.5)
       .strokeColor(colors.gold)
       .stroke()
       .undash()
-      .font("Courier")
-      .fontSize(7)
+      .font("Helvetica")
+      .fontSize(isA4 ? 9 : 7)
       .fillColor(colors.gray)
       .text(`Ticket ID: ${ticket.id}`, contentX, footerY, {
         width: contentW,
-        ellipsis: true,
       });
   }
 
@@ -1659,8 +1713,8 @@ class TicketService {
   static async scanTicket(payload) {
     const { qrCode } = payload;
 
-    const ticket = await prisma.ticket.findFirst({
-      where: { qrCode },
+    let ticket = await prisma.ticket.findFirst({
+      where: { OR: [{ qrCode }, { id: qrCode }] },
       include: {
         booking: true,
         type: true,
@@ -1668,49 +1722,72 @@ class TicketService {
         user: true,
       },
     });
+    let isManualBookingScan = false;
 
     if (!ticket) {
       const activityBooking = await prisma.booking.findFirst({
-        where: { activityQrCode: qrCode },
+        where: { OR: [{ activityQrCode: qrCode }, { id: qrCode }] },
         include: {
           annexureItems: {
             include: { place: true },
           },
+          tickets: { include: { type: true } },
         },
       });
 
       if (!activityBooking) {
         throw ApiError.notFound("Invalid Ticket");
       }
-      if (activityBooking.status !== "PAID") {
-        throw ApiError.badRequest("Payment not completed");
+
+      const isBookingIdSearch = activityBooking.id === qrCode;
+      if (isBookingIdSearch && activityBooking.tickets.length > 0) {
+        ticket = {
+          ...activityBooking.tickets[0],
+          booking: activityBooking,
+        };
+        isManualBookingScan = true;
+      } else if (
+        isBookingIdSearch &&
+        activityBooking.bookingType !== "ANNEXURE"
+      ) {
+        throw ApiError.notFound("No scannable tickets found for this booking");
       }
 
-      const scannedAt = new Date();
-      const updated = await prisma.booking.updateMany({
-        where: {
-          id: activityBooking.id,
-          status: "PAID",
-          activityScannedAt: null,
-        },
-        data: { activityScannedAt: scannedAt },
-      });
-      if (updated.count !== 1) {
-        throw ApiError.badRequest("Activity booking already scanned");
-      }
+      if (ticket) {
+        if (activityBooking.status !== "PAID") {
+          throw ApiError.badRequest("Payment not completed");
+        }
+      } else {
+        if (activityBooking.status !== "PAID") {
+          throw ApiError.badRequest("Payment not completed");
+        }
 
-      return {
-        ticket: { id: activityBooking.id, status: "SCANNED" },
-        booking: { ...activityBooking, activityScannedAt: scannedAt },
-        type: {
-          name: [
-            ...new Set(
-              activityBooking.annexureItems.map((item) => item.place.name)
-            ),
-          ].join(", "),
-        },
-        groupSize: activityBooking.totalSeats,
-      };
+        const scannedAt = new Date();
+        const updated = await prisma.booking.updateMany({
+          where: {
+            id: activityBooking.id,
+            status: "PAID",
+            activityScannedAt: null,
+          },
+          data: { activityScannedAt: scannedAt },
+        });
+        if (updated.count !== 1) {
+          throw ApiError.badRequest("Activity booking already scanned");
+        }
+
+        return {
+          ticket: { id: activityBooking.id, status: "SCANNED" },
+          booking: { ...activityBooking, activityScannedAt: scannedAt },
+          type: {
+            name: [
+              ...new Set(
+                activityBooking.annexureItems.map((item) => item.place.name)
+              ),
+            ].join(", "),
+          },
+          groupSize: activityBooking.totalSeats,
+        };
+      }
     }
 
     // booking unpaid
@@ -1718,11 +1795,12 @@ class TicketService {
       throw ApiError.badRequest("Payment not completed");
     }
 
+    const scanByTicketType =
+      !isManualBookingScan &&
+      ["ENTRY_FEE", "ANNEXURE"].includes(ticket.booking.bookingType);
     const scanGroupWhere = {
       bookingId: ticket.bookingId,
-      ...(ticket.booking.bookingType === "ENTRY_FEE"
-        ? { typeId: ticket.typeId }
-        : {}),
+      ...(scanByTicketType ? { typeId: ticket.typeId } : {}),
     };
     const groupTickets = await prisma.ticket.findMany({
       where: scanGroupWhere,

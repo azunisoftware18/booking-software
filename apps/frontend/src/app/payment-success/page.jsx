@@ -91,8 +91,8 @@ function SuccessContent() {
   const handleDownload = () => {
     const baseUrl = api.defaults.baseURL || "http://localhost:8000/api";
     const downloadUrl = receiptToken
-      ? `${baseUrl}/ticket/receipt/${bookingId}/download?receiptToken=${encodeURIComponent(receiptToken)}`
-      : `${baseUrl}/ticket/download/${bookingId}`;
+      ? `${baseUrl}/ticket/receipt/${bookingId}/download?receiptToken=${encodeURIComponent(receiptToken)}&format=a4`
+      : `${baseUrl}/ticket/download/${bookingId}?format=a4`;
     window.open(downloadUrl, "_blank");
   };
 
@@ -101,10 +101,10 @@ function SuccessContent() {
       const baseUrl = api.defaults.baseURL || "http://localhost:8000/api";
 
       const downloadUrl = receiptToken
-        ? `${baseUrl}/ticket/receipt/${bookingId}/download?receiptToken=${encodeURIComponent(receiptToken)}`
-        : `${baseUrl}/ticket/download/${bookingId}`;
+        ? `${baseUrl}/ticket/receipt/${bookingId}/download?receiptToken=${encodeURIComponent(receiptToken)}&format=thermal`
+        : `${baseUrl}/ticket/download/${bookingId}?format=thermal`;
 
-      // Fetch the same PDF used by Download E-Ticket
+      // Fetch the thermal-size PDF for direct printing.
       const response = await api.get(downloadUrl, {
         responseType: "blob",
       });
