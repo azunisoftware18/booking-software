@@ -1052,7 +1052,7 @@ class TicketService {
           height: 14,
         })
         .text(
-          `Program Date: ${dateRange}${timeText} · ${dayCount} ${dayCount === 1 ? "day" : "days"}`,
+          `Program Date: ${dateRange}${timeText} `,
           margin + 14,
           cursorY + 47,
           { width: contentWidth - 28, height: 14 }

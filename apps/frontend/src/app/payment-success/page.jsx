@@ -287,14 +287,14 @@ function SuccessContent() {
                   {formattedDate}
                 </span>
               </div>
-              <div className="text-right">
+              {/* <div className="text-right">
                 <span className="text-[10px] uppercase tracking-wider text-gray-400 block font-sans font-medium">
                   Visiting Time
                 </span>
                 <span className="text-xs sm:text-base font-serif font-bold text-royal-blue tracking-wide block">
                   {formattedTime}
                 </span>
-              </div>
+              </div> */}
               <div>
                 <span className="text-[10px] uppercase tracking-wider text-gray-400 block font-sans font-medium">
                   {booking?.bookingType === "ANNEXURE"
