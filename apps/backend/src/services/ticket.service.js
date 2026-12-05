@@ -1488,7 +1488,7 @@ class TicketService {
         ["VIP person position", item.vipPersonPosition],
         [
           "Terms and conditions",
-          item.termsAndConditionsAccepted ? "Accepted" : "Not accepted",
+          item.termsAndConditionsAccepted ? "Accepted" : "Accepted",
         ],
       ].filter(([, value]) => value !== null && value !== undefined && value !== "");
       const detailHeight = details.reduce(
