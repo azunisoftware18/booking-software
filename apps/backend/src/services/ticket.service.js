@@ -15,6 +15,18 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
 const LOGO_PATH = path.resolve(__dirname, "../../uploads/ticklogo.png");
+const indiaDateFormatter = new Intl.DateTimeFormat("en-GB", {
+  day: "2-digit",
+  month: "2-digit",
+  year: "numeric",
+  timeZone: "Asia/Kolkata",
+});
+const indiaTimeFormatter = new Intl.DateTimeFormat("en-IN", {
+  hour: "numeric",
+  minute: "2-digit",
+  hour12: true,
+  timeZone: "Asia/Kolkata",
+});
 
 class TicketService {
   static getPaymentReference(booking) {
@@ -635,7 +647,7 @@ class TicketService {
     const columnGap = 18;
     const columnWidth = (contentWidth - columnGap) / 2;
     const rightColumnX = margin + columnWidth + columnGap;
-    const bookingDetailsCardHeight = activityQrImage ? 264 : 166;
+    const bookingDetailsCardHeight = activityQrImage ? 294 : 196;
 
     doc
       .roundedRect(margin, cursorY, contentWidth, bookingDetailsCardHeight, 8)
@@ -690,10 +702,29 @@ class TicketService {
       cursorY + 124,
       contentWidth - 28
     );
+    const bookedAt = new Date(booking.createdAt);
+    drawField(
+      "Booking date",
+      Number.isNaN(bookedAt.getTime())
+        ? "—"
+        : indiaDateFormatter.format(bookedAt),
+      margin + 14,
+      cursorY + 154,
+      columnWidth - 14
+    );
+    drawField(
+      "Booking time",
+      Number.isNaN(bookedAt.getTime())
+        ? "—"
+        : indiaTimeFormatter.format(bookedAt),
+      rightColumnX,
+      cursorY + 154,
+      columnWidth - 14
+    );
 
     if (activityQrImage) {
       const qrSize = 92;
-      const qrY = cursorY + 151;
+      const qrY = cursorY + 181;
       doc.image(activityQrImage, (pageWidth - qrSize) / 2, qrY, {
         fit: [qrSize, qrSize],
       });
@@ -886,8 +917,9 @@ class TicketService {
 
       const dateOptions = {
         day: "2-digit",
-        month: "long",
+        month: "2-digit",
         year: "numeric",
+        timeZone: "UTC",
       };
       const startDate = new Date(item.firstSlotDateTime).toLocaleDateString(
         "en-IN",
@@ -904,6 +936,7 @@ class TicketService {
         hour: "numeric",
         minute: "2-digit",
         hour12: true,
+        timeZone: "UTC",
       });
       const dayCount = item.slotDates.length;
       const bookingDetails =
