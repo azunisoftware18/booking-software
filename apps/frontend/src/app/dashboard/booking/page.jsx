@@ -152,6 +152,58 @@ export default function Page() {
   // FORMAT DATA FOR EXCEL
   // =========================================================
 
+  const getPersonTypeSummary = (booking) => {
+    const ticketNames =
+      booking.tickets?.length > 0
+        ? booking.tickets.map((ticket) => ticket.type?.name).filter(Boolean)
+        : (booking.ticketPayload || [])
+            .map((item) =>
+              ticketTypes.find(
+                (type) =>
+                  String(type.id || type._id) === String(item.typeId),
+              )?.name,
+            )
+            .filter(Boolean);
+    const personTypes = new Set();
+
+    ticketNames.forEach((name) => {
+      const normalizedName = name.toLowerCase();
+      personTypes.add(
+        normalizedName.includes("group")
+          ? "Group"
+          : normalizedName.includes("student")
+            ? "Per Student"
+            : "Per Person",
+      );
+    });
+
+    (booking.annexureItems || []).forEach((item) => {
+      if (Number(item.persons) > 0) personTypes.add("Per Person");
+      if (Number(item.students) > 0) personTypes.add("Per Student");
+    });
+
+    if (personTypes.size) return [...personTypes].join(", ");
+    return Number(booking.otherActivityElectricityUnits || 0) > 0
+      ? "Electricity Only"
+      : "N/A";
+  };
+
+  const getExportBookingType = (booking) => {
+    const hasElectricity =
+      Number(booking.otherActivityElectricityUnits || 0) > 0;
+    const hasTickets =
+      booking.tickets?.length > 0 || booking.ticketPayload?.length > 0;
+
+    if (booking.bookingType === "ENTRY_FEE") {
+      if (hasElectricity && !hasTickets) return "Electricity Entry Fee";
+      const summary = getEntryFeeTicketSummary(booking, ticketTypes);
+      return hasElectricity ? `${summary} + Electricity` : summary;
+    }
+
+    const bookingType = booking.place?.name || "N/A";
+    return hasElectricity ? `${bookingType} + Electricity` : bookingType;
+  };
+
   const formatDataForExcel = (data) => {
     return data.map((booking, index) => ({
       "Sr. No": index + 1,
@@ -160,18 +212,24 @@ export default function Page() {
 
       Phone: booking.phone || "N/A",
 
-      "Booking Type":
-        booking.bookingType === "ENTRY_FEE"
-          ? getEntryFeeTicketSummary(booking, ticketTypes)
-          : booking.place?.name || "N/A",
+      "Person Type": getPersonTypeSummary(booking),
 
-      Date: booking.slotDateTime?.split("T")[0] || "N/A",
+      "Booking Type": getExportBookingType(booking),
+
+      Date:
+        booking.slotDateTime?.split("T")[0] ||
+        booking.otherActivityElectricityVisitDate?.split("T")[0] ||
+        "N/A",
 
       Time: booking.slotDateTime?.split("T")[1]?.slice(0, 5) || "N/A",
 
       "Total Tickets": booking.totalSeats || 0,
 
       "Amount (₹)": booking.totalAmount || 0,
+
+      "Electricity Units": booking.otherActivityElectricityUnits || 0,
+
+      "Electricity Amount (₹)": booking.otherActivityElectricityAmount || 0,
 
       "Transaction ID": booking.txnId || "N/A",
 
@@ -442,11 +500,14 @@ export default function Page() {
       { wch: 8 }, // Sr. No
       { wch: 25 }, // Customer Name
       { wch: 15 }, // Phone
+      { wch: 20 }, // Person Type
       { wch: 20 }, // Booking Type
       { wch: 12 }, // Date
       { wch: 10 }, // Time
       { wch: 15 }, // Total Tickets
       { wch: 15 }, // Amount
+      { wch: 18 }, // Electricity Units
+      { wch: 22 }, // Electricity Amount
       { wch: 25 }, // Transaction ID
       { wch: 25 }, // Payment ID
       { wch: 15 }, // Status
