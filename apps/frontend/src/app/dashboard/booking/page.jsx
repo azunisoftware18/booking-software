@@ -746,13 +746,13 @@ export default function Page() {
               )}
             </div>
 
-            <Button
+            {/* <Button
               iconPosition="left"
               icon={Printer}
               text="Thermal Z Report"
               onClick={downloadAndPrintZReport}
               disabled={!bookings?.length}
-            />
+            /> */}
             </div>
           {thermalReportError && (
             <p className="mt-2 text-sm text-red-600" role="alert">
