@@ -1922,8 +1922,27 @@ export default function BookingFlowRight() {
                           !hasActivityElectricityCharge),
                     );
                     if (invalidActivity) {
+                      const missingHeadcountOrElectricity =
+                        selectedAnnexureItems.some(
+                          (item) =>
+                            item.rateMode === "headcount" &&
+                            Number(item.persons || 0) +
+                              Number(item.students || 0) <
+                              1,
+                        ) && !hasActivityElectricityCharge;
+                      const missingSlot = selectedAnnexureItems.some(
+                        (item) =>
+                          !item.slotDateTime &&
+                          !["C", "D"].includes(
+                            String(item.place.annexure || "").toUpperCase(),
+                          ),
+                      );
                       setBookingError(
-                        "Please complete the selected activity details and slot.",
+                        missingHeadcountOrElectricity
+                          ? "Enter at least one person/student or add electricity units for the selected activity."
+                          : missingSlot
+                            ? "Please complete the selected activity details and select an available slot."
+                            : "Please complete the selected activity details.",
                       );
                       return;
                     }
@@ -2086,7 +2105,7 @@ function AnnexureOptionRow({ venue, value, onChange, onShowTerms }) {
         Number(nextValue.persons || 0) * Number(venue.ratePerPerson || 0) +
         Number(nextValue.students || 0) * Number(venue.ratePerStudent || 0);
     } else {
-      nextValue.amount = null;
+      nextValue.amount = isOtherActivity ? 0 : null;
     }
 
     onChange(nextValue);
@@ -2110,8 +2129,12 @@ function AnnexureOptionRow({ venue, value, onChange, onShowTerms }) {
         ? defaultDuration === 4
           ? venue.rate4Hours
           : venue.rate8Hours
-        : defaultPersons * Number(venue.ratePerPerson || 0) +
-          defaultStudents * Number(venue.ratePerStudent || 0);
+        : rateMode === "headcount"
+          ? defaultPersons * Number(venue.ratePerPerson || 0) +
+            defaultStudents * Number(venue.ratePerStudent || 0)
+          : isOtherActivity
+            ? 0
+            : null;
 
     onChange({
       place: venue,
@@ -2384,7 +2407,9 @@ function AnnexureOptionRow({ venue, value, onChange, onShowTerms }) {
             </>
           ) : (
             <p className="text-sm text-red-600">
-              Pricing is not configured for this option.
+              {isOtherActivity
+                ? "No activity fee is configured. Enter electricity units to continue."
+                : "Pricing is not configured for this option."}
             </p>
           )}
 

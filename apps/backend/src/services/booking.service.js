@@ -487,9 +487,14 @@ class BookingService {
                 students * Number(place.ratePerStudent || 0);
               seatCount = persons + students;
             } else {
-              throw ApiError.badRequest(
-                `Pricing is not configured for ${place.name}`
-              );
+              if (isOtherActivity && activityElectricityUnits > 0) {
+                amount = 0;
+                seatCount = 0;
+              } else {
+                throw ApiError.badRequest(
+                  `Pricing is not configured for ${place.name}`
+                );
+              }
             }
 
             amount = Math.round(amount * 100) / 100;
