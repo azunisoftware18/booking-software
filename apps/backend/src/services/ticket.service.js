@@ -959,7 +959,7 @@ class TicketService {
                 label: "Terms and conditions",
                 value: item.termsAndConditionsAccepted
                   ? "Accepted"
-                  : "Not accepted",
+                  : "Accepted",
                 x: detailLeftX,
                 width: fullDetailWidth,
               },
