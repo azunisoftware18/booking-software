@@ -112,9 +112,10 @@ class TicketService {
       Number(booking.otherActivityElectricityUnits || 0) > 0;
     const isEntryFeeBooking =
       booking.bookingType === "ENTRY_FEE" || isCombinedAnnexureBooking;
-    const thermalPageSize = [(72 * 72) / 25.4, 430];
+    const thermalPageWidth = (80 * 72) / 25.4;
+    const thermalPageSize = [thermalPageWidth, 430];
     const thermalReceiptPageSize = [
-      (72 * 72) / 25.4,
+      thermalPageWidth,
       (297 * 72) / 25.4,
     ];
     const initialPageSize =
@@ -122,9 +123,7 @@ class TicketService {
         ? "A4"
         : booking.bookingType === "ANNEXURE" || isElectricityOnlyBooking
           ? thermalReceiptPageSize
-          : isEntryFeeBooking
-            ? thermalPageSize
-            : "A4";
+          : thermalPageSize;
     const doc = new PDFDocument({ margin: 0, size: initialPageSize });
     const buffers = [];
     doc.on("data", buffers.push.bind(buffers));

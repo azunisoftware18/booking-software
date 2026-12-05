@@ -91,8 +91,8 @@ function SuccessContent() {
   const handleDownload = () => {
     const baseUrl = api.defaults.baseURL || "http://localhost:8000/api";
     const downloadUrl = receiptToken
-      ? `${baseUrl}/ticket/receipt/${bookingId}/download?receiptToken=${encodeURIComponent(receiptToken)}&format=a4`
-      : `${baseUrl}/ticket/download/${bookingId}?format=a4`;
+      ? `${baseUrl}/ticket/receipt/${bookingId}/download?receiptToken=${encodeURIComponent(receiptToken)}&format=thermal`
+      : `${baseUrl}/ticket/download/${bookingId}?format=thermal`;
     window.open(downloadUrl, "_blank");
   };
 
