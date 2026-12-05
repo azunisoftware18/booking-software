@@ -384,49 +384,57 @@ class BookingService {
 
             const slotDate = itemSlotDate.toISOString().slice(0, 10);
             const startTime = itemSlotDate.toISOString().slice(11, 16);
-            const templates = await SlotService.getTemplatesForDate(
-              place.id,
-              slotDate,
-              tx
-            );
-            const matchesDuration = (candidate) => {
-              if (candidate.startTime !== startTime) return false;
-              if (item.durationHours == null) return true;
-              const [endHour, endMinute] = candidate.endTime
-                .split(":")
-                .map(Number);
-              const [startHour, startMinute] = startTime.split(":").map(Number);
-              return (
-                endHour * 60 + endMinute - (startHour * 60 + startMinute) ===
-                item.durationHours * 60
-              );
-            };
-            const template = templates.find(
-              (candidate) =>
-                (!item.slotEndTime || candidate.endTime === item.slotEndTime) &&
-                matchesDuration(candidate)
-            );
-            if (!template) {
-              if (item.durationHours != null) {
-                throw ApiError.badRequest(
-                  `Select a ${item.durationHours}-hour slot for ${place.name}`
-                );
-              }
-              throw ApiError.badRequest(
-                `The selected slot is not available for ${place.name}`
-              );
-            }
-
             const annexureCode = String(place.annexure || "").toUpperCase();
             const isDurationBooking = ["A", "B"].includes(annexureCode);
             const isOtherActivity = ["C", "D"].includes(annexureCode);
+            let template = null;
+            if (!isOtherActivity) {
+              const templates = await SlotService.getTemplatesForDate(
+                place.id,
+                slotDate,
+                tx
+              );
+              const matchesDuration = (candidate) => {
+                if (candidate.startTime !== startTime) return false;
+                if (item.durationHours == null) return true;
+                const [endHour, endMinute] = candidate.endTime
+                  .split(":")
+                  .map(Number);
+                const [startHour, startMinute] = startTime
+                  .split(":")
+                  .map(Number);
+                return (
+                  endHour * 60 + endMinute - (startHour * 60 + startMinute) ===
+                  item.durationHours * 60
+                );
+              };
+              template =
+                templates.find(
+                  (candidate) =>
+                    (!item.slotEndTime ||
+                      candidate.endTime === item.slotEndTime) &&
+                    matchesDuration(candidate)
+                ) || null;
+              if (!template) {
+                if (item.durationHours != null) {
+                  throw ApiError.badRequest(
+                    `Select a ${item.durationHours}-hour slot for ${place.name}`
+                  );
+                }
+                throw ApiError.badRequest(
+                  `The selected slot is not available for ${place.name}`
+                );
+              }
+            }
+
             if (
-              (isOtherActivity &&
-                isSlotPast(slotDate, template.endTime, now)) ||
+              (isOtherActivity && isSlotPast(slotDate, "23:59", now)) ||
               (!isOtherActivity && itemSlotDate <= now)
             ) {
               throw ApiError.badRequest(
-                `Select a valid future slot for ${place.name}`
+                isOtherActivity
+                  ? `Select a valid future date for ${place.name}`
+                  : `Select a valid future slot for ${place.name}`
               );
             }
 
@@ -485,81 +493,83 @@ class BookingService {
             }
 
             amount = Math.round(amount * 100) / 100;
-            const capacity = await this.getSlotCapacity(
-              tx,
-              place.id,
-              itemSlotDate,
-              template
-            );
-            const activeStatusFilter = {
-              OR: [
-                { status: "PAID" },
-                {
-                  status: "PENDING",
-                  OR: [{ expiresAt: null }, { expiresAt: { gt: now } }],
-                },
-              ],
-            };
-            const dayStart = new Date(`${slotDate}T00:00:00.000Z`);
-            const nextDayStart = new Date(dayStart);
-            nextDayStart.setUTCDate(nextDayStart.getUTCDate() + 1);
-            const [
-              regularBookings,
-              annexureReservations,
-              durationReservation,
-            ] = await Promise.all([
-              tx.booking.findMany({
-                where: {
-                  placeId: place.id,
-                  slotDateTime: itemSlotDate,
-                  bookingType: { not: "ANNEXURE" },
-                  ...activeStatusFilter,
-                },
-                select: { totalSeats: true },
-              }),
-              tx.bookingAnnexureItem.findMany({
-                where: {
-                  placeId: place.id,
-                  slotDateTime: itemSlotDate,
-                  booking: { is: activeStatusFilter },
-                },
-                select: { seatCount: true, durationHours: true },
-              }),
-              isDurationBooking
-                ? tx.bookingAnnexureItem.findFirst({
-                    where: {
-                      placeId: place.id,
-                      slotDateTime: {
-                        gte: dayStart,
-                        lt: nextDayStart,
+            if (!isOtherActivity) {
+              const capacity = await this.getSlotCapacity(
+                tx,
+                place.id,
+                itemSlotDate,
+                template
+              );
+              const activeStatusFilter = {
+                OR: [
+                  { status: "PAID" },
+                  {
+                    status: "PENDING",
+                    OR: [{ expiresAt: null }, { expiresAt: { gt: now } }],
+                  },
+                ],
+              };
+              const dayStart = new Date(`${slotDate}T00:00:00.000Z`);
+              const nextDayStart = new Date(dayStart);
+              nextDayStart.setUTCDate(nextDayStart.getUTCDate() + 1);
+              const [
+                regularBookings,
+                annexureReservations,
+                durationReservation,
+              ] = await Promise.all([
+                tx.booking.findMany({
+                  where: {
+                    placeId: place.id,
+                    slotDateTime: itemSlotDate,
+                    bookingType: { not: "ANNEXURE" },
+                    ...activeStatusFilter,
+                  },
+                  select: { totalSeats: true },
+                }),
+                tx.bookingAnnexureItem.findMany({
+                  where: {
+                    placeId: place.id,
+                    slotDateTime: itemSlotDate,
+                    booking: { is: activeStatusFilter },
+                  },
+                  select: { seatCount: true, durationHours: true },
+                }),
+                isDurationBooking
+                  ? tx.bookingAnnexureItem.findFirst({
+                      where: {
+                        placeId: place.id,
+                        slotDateTime: {
+                          gte: dayStart,
+                          lt: nextDayStart,
+                        },
+                        durationHours: { not: null },
+                        booking: { is: activeStatusFilter },
                       },
-                      durationHours: { not: null },
-                      booking: { is: activeStatusFilter },
-                    },
-                    select: { id: true },
-                  })
-                : Promise.resolve(null),
-            ]);
-            if (durationReservation) {
-              throw ApiError.conflict(
-                `${place.name} is already booked on ${slotDate}`
-              );
-            }
+                      select: { id: true },
+                    })
+                  : Promise.resolve(null),
+              ]);
+              if (durationReservation) {
+                throw ApiError.conflict(
+                  `${place.name} is already booked on ${slotDate}`
+                );
+              }
 
-            const usedSeats =
-              regularBookings.reduce(
-                (sum, booking) => sum + booking.totalSeats,
-                0
-              ) +
-              annexureReservations.reduce(
-                (sum, reservation) => sum + reservation.seatCount,
-                0
-              );
+              const usedSeats =
+                regularBookings.reduce(
+                  (sum, booking) => sum + booking.totalSeats,
+                  0
+                ) +
+                annexureReservations.reduce(
+                  (sum, reservation) => sum + reservation.seatCount,
+                  0
+                );
 
-            if (usedSeats + seatCount > capacity) {
-              throw ApiError.badRequest(
-                `Not enough capacity remains for ${place.name}`
-              );
+              if (usedSeats + seatCount > capacity) {
+                throw ApiError.badRequest(
+                  `Not enough capacity remains for ${place.name}`
+                );
+              }
             }
 
             const securityDeposit = depositAssignedPlaces.has(place.id)

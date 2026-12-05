@@ -2029,12 +2029,10 @@ function AnnexureOptionRow({ venue, value, onChange, onShowTerms }) {
   ].join("-");
   const defaultVisitDate = getNextOpenDate(now);
   const date = value?.date || defaultVisitDate;
+  const annexureCode = String(venue.annexure || "").trim().toUpperCase();
+  const isOtherActivity = ["C", "D"].includes(annexureCode);
   const durationAnnexures = new Set(["A", "B"]);
-  const canUseDurationRates = durationAnnexures.has(
-    String(venue.annexure || "")
-      .trim()
-      .toUpperCase(),
-  );
+  const canUseDurationRates = durationAnnexures.has(annexureCode);
   const hasDurationRates =
     canUseDurationRates &&
     (venue.rate4Hours != null || venue.rate8Hours != null);
@@ -2054,7 +2052,7 @@ function AnnexureOptionRow({ venue, value, onChange, onShowTerms }) {
   } = useSlots({
     placeId: venue.id,
     date,
-    enabled: Boolean(value) && isConfigured,
+    enabled: Boolean(value) && isConfigured && !isOtherActivity,
   });
   const availabilityDate = date;
   const availabilitySlots = slots;
@@ -2103,8 +2101,10 @@ function AnnexureOptionRow({ venue, value, onChange, onShowTerms }) {
     }
 
     const defaultDuration = venue.rate4Hours != null ? 4 : 8;
-    const defaultPersons = venue.ratePerPerson != null ? 1 : 0;
-    const defaultStudents = venue.ratePerStudent != null ? 1 : 0;
+    const defaultPersons =
+      !isOtherActivity && venue.ratePerPerson != null ? 1 : 0;
+    const defaultStudents =
+      !isOtherActivity && venue.ratePerStudent != null ? 1 : 0;
     const initialAmount =
       rateMode === "duration"
         ? defaultDuration === 4
@@ -2118,7 +2118,9 @@ function AnnexureOptionRow({ venue, value, onChange, onShowTerms }) {
       date: defaultVisitDate,
       endDate: "",
       slot: null,
-      slotDateTime: null,
+      slotDateTime: isOtherActivity
+        ? `${defaultVisitDate}T00:00:00.000Z`
+        : null,
       rateMode,
       durationHours: rateMode === "duration" ? defaultDuration : null,
       persons: defaultPersons,
@@ -2405,7 +2407,9 @@ function AnnexureOptionRow({ venue, value, onChange, onShowTerms }) {
                       ? ""
                       : value.endDate,
                   slot: null,
-                  slotDateTime: null,
+                  slotDateTime: isOtherActivity
+                    ? `${nextDate}T00:00:00.000Z`
+                    : null,
                 });
               }}
             />
@@ -2429,7 +2433,8 @@ function AnnexureOptionRow({ venue, value, onChange, onShowTerms }) {
             </label>
           )}
 
-          <div className="sm:col-span-2">
+          {!isOtherActivity && (
+            <div className="sm:col-span-2">
             <p className="mb-2 flex items-center gap-1 text-xs font-semibold text-slate-600">
               <Clock size={14} />
               Select Available slots
@@ -2536,6 +2541,7 @@ function AnnexureOptionRow({ venue, value, onChange, onShowTerms }) {
               </p>
             )}
           </div>
+          )}
 
           <p className="text-sm font-bold text-[#994113] sm:col-span-2">
             Option total ({getBookedDayCount(value)}{" "}

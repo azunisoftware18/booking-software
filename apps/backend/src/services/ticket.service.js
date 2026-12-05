@@ -1013,6 +1013,11 @@ class TicketService {
         hour12: true,
         timeZone: "UTC",
       });
+      const timeText = ["C", "D"].includes(
+        String(item.place?.annexure || "").toUpperCase()
+      )
+        ? ""
+        : ` · ${time}`;
       const { dayCount, venueCharges, securityDeposit, electricity, itemTotal } =
         item;
       const bookingDetails =
@@ -1047,7 +1052,7 @@ class TicketService {
           height: 14,
         })
         .text(
-          `Program Date: ${dateRange} · ${time} · ${dayCount} ${dayCount === 1 ? "day" : "days"}`,
+          `Program Date: ${dateRange}${timeText} · ${dayCount} ${dayCount === 1 ? "day" : "days"}`,
           margin + 14,
           cursorY + 47,
           { width: contentWidth - 28, height: 14 }
@@ -1455,6 +1460,11 @@ class TicketService {
           timeZone: "UTC",
         },
       );
+      const timeText = ["C", "D"].includes(
+        String(item.place?.annexure || "").toUpperCase()
+      )
+        ? ""
+        : ` · ${time}`;
       const bookingDetails =
         item.durationHours != null
           ? `Duration: ${item.durationHours} hours · ${dayCount} ${dayCount === 1 ? "day" : "days"}`
@@ -1467,7 +1477,7 @@ class TicketService {
         ["Venue", item.place?.name],
         [
           "Program date",
-          `${dateRange} · ${time} · ${dayCount} ${dayCount === 1 ? "day" : "days"}`,
+          `${dateRange}${timeText} · ${dayCount} ${dayCount === 1 ? "day" : "days"}`,
         ],
         ["Booking details", bookingDetails],
         ["School / Institution", item.placeOrSchoolName],
