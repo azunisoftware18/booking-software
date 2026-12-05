@@ -336,6 +336,14 @@ model Setting {
   @@map("settings")
 }
 
+model ZReportSequence {
+  id         String   @id @default("thermal-report")
+  lastNumber Int      @default(0) @map("last_number")
+  updatedAt  DateTime @updatedAt @map("updated_at")
+
+  @@map("z_report_sequences")
+}
+
 model Role {
   id          String  @id @default(uuid())
   createdById String? @map("created_by_id")

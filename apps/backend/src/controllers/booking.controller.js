@@ -3,6 +3,7 @@ import TicketService from "../services/ticket.service.js";
 import EmailService from "../services/Email.service.js";
 import { ApiResponse } from "../utils/ApiResponse.js";
 import { envConfig } from "../config/env.config.js";
+import ZReportService from "../services/zReport.service.js";
 
 const escapeHtml = (value) =>
   String(value ?? "").replace(/[&<>"']/g, (character) => {
@@ -91,6 +92,11 @@ class BookingController {
     const data = await BookingService.getAllBookings(req.user);
 
     return res.json(ApiResponse.success(data, "Bookings fetched"));
+  };
+
+  static getNextZReportNumber = async (req, res) => {
+    const data = await ZReportService.getNextNumber();
+    return res.json(ApiResponse.success(data, "Z-report number generated"));
   };
 
   // ============================================================

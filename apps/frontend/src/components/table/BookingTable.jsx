@@ -16,6 +16,38 @@ import { useState, useMemo, useEffect } from "react";
 
 import StatusBadge from "../common/StatusBadge";
 
+export const getEntryFeeTicketSummary = (booking, ticketTypes) => {
+  const typeCounts = new Map();
+
+  for (const ticket of booking.tickets || []) {
+    const typeName = ticket.type?.name;
+    if (typeName) {
+      typeCounts.set(typeName, (typeCounts.get(typeName) || 0) + 1);
+    }
+  }
+
+  if (!typeCounts.size && Array.isArray(booking.ticketPayload)) {
+    for (const item of booking.ticketPayload) {
+      const ticketType = ticketTypes.find(
+        (type) =>
+          String(type.id || type._id) === String(item.typeId),
+      );
+      if (ticketType?.name) {
+        typeCounts.set(
+          ticketType.name,
+          (typeCounts.get(ticketType.name) || 0) + Number(item.quantity || 0),
+        );
+      }
+    }
+  }
+
+  return (
+    Array.from(typeCounts, ([name, quantity]) => `${name} `).join(
+      ", ",
+    ) || "Entry Fee"
+  );
+};
+
 export default function BookingTable({
   data = [],
   allData = [],
@@ -92,8 +124,11 @@ export default function BookingTable({
       // DATE
       // =====================================================
 
-      const matchesDate =
-        !dateFilter || item.slotDateTime?.split("T")[0] === dateFilter;
+      const bookingDate =
+        item.slotDateTime?.split("T")[0] ||
+        item.createdAt?.split("T")[0] ||
+        "";
+      const matchesDate = !dateFilter || bookingDate === dateFilter;
 
       // =====================================================
       // STATUS
@@ -173,11 +208,10 @@ export default function BookingTable({
   const columns = [
     "Booking ID",
     "Phone",
-    "Place",
+    "Booking Type",
     "Slot",
     "Total Tickets",
     "Amount",
-    "Booking Type",
     "Transaction ID",
     "Payment ID",
     "Status",
@@ -282,7 +316,7 @@ return (
             <TableLoader rows={7} />
           ) : data.length === 0 ? (
             <TableEmpty
-              colSpan={11}
+              colSpan={columns.length}
               message={
                 hasActiveFilters
                   ? "No bookings match your filters"
@@ -334,10 +368,10 @@ return (
                   {booking.phone || "N/A"}
                 </td>
 
-                {/* Place */}
+                {/* Booking Type */}
                 <td className="px-4 py-3 text-slate-700 md:px-6 md:py-4">
                   {booking.bookingType === "ENTRY_FEE"
-                    ? "Entry Fee"
+                    ? getEntryFeeTicketSummary(booking, bookingTypeOptions)
                     : booking.place?.name || "N/A"}
                 </td>
 
@@ -364,13 +398,6 @@ return (
                 {/* Amount */}
                 <td className="px-4 py-3 font-semibold text-slate-800 md:px-6 md:py-4">
                   ₹{booking.totalAmount?.toLocaleString() || 0}
-                </td>
-
-                {/* Booking Type */}
-                <td className="px-4 py-3 md:px-6 md:py-4">
-                  <span className="inline-flex px-2 py-1 rounded-md text-[11px] font-medium bg-violet-50 text-violet-700 border border-violet-100 whitespace-nowrap">
-                    {booking.bookingType || "TICKET"}
-                  </span>
                 </td>
 
                 {/* Transaction ID */}

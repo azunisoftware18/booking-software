@@ -98,6 +98,13 @@ router.get(
   asyncHandler(BookingController.getAll)
 );
 
+router.post(
+  "/z-report-number",
+  AuthMiddleware.isAuthenticated,
+  PermissionMiddleware.hasPermission(PermissionsRegistry.BOOKING.READ),
+  asyncHandler(BookingController.getNextZReportNumber),
+);
+
 /**
  * Get booking by ID
  * Login required
