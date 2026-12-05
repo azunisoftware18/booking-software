@@ -19,6 +19,16 @@ export const formatDateValue = (date) =>
     String(date.getDate()).padStart(2, "0"),
   ].join("-");
 
+  export const formatDisplayDate = (date) => {
+  if (!date) return "";
+
+  return [
+    String(date.getDate()).padStart(2, "0"),
+    String(date.getMonth() + 1).padStart(2, "0"),
+    date.getFullYear(),
+  ].join("/");
+};
+
 export const isMondayDate = (value) => parseDateValue(value)?.getDay() === 1;
 
 export const getNextOpenDate = (date) => {
@@ -84,7 +94,8 @@ export default function WeekdayDatePicker({
         <input
           type="text"
           readOnly
-          value={selectedDate?.toLocaleDateString("en-US") || ""}
+          // value={selectedDate?.toLocaleDateString("en-US") || ""}
+          value={formatDisplayDate(selectedDate)}
           onClick={() => setIsOpen((open) => !open)}
           className={inputClassName}
         />
