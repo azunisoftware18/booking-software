@@ -256,9 +256,9 @@ export default function BookingFlowRight() {
 
   const assignedLocationId =
     currentUser?.locationId || currentUser?.location?.id;
-  const isLocationAdmin = currentUser?.role?.roleCode === "LOCATION_ADMIN";
+  const isLocationScopedUser = Boolean(assignedLocationId);
   const assignedBookingLocation =
-    isLocationAdmin && assignedLocationId
+    isLocationScopedUser
       ? bookingLocations.find(
           (location) =>
             String(location.id || location._id) === String(assignedLocationId),
@@ -266,7 +266,7 @@ export default function BookingFlowRight() {
       : null;
   const directEntryFeeLocation = entryFeeIds.length
     ? bookingLocations.find((location) =>
-        (!isLocationAdmin ||
+        (!isLocationScopedUser ||
           String(location.id || location._id) === String(assignedLocationId)) &&
         entryFeeIds.every((id) =>
           location.entryFees?.some((entryFee) => entryFee.id === id),
@@ -278,7 +278,7 @@ export default function BookingFlowRight() {
       entryFeeIds.includes(entryFee.id),
     ) || [];
   const selectedLocation =
-    (isLocationAdmin
+    (isLocationScopedUser
       ? assignedBookingLocation
       : bookingLocations.find(
           (location) =>
@@ -326,7 +326,7 @@ export default function BookingFlowRight() {
         selectedLocation?.venues,
       ).filter((venue) => venue.isConfigured)
     : [];
-  const bookingLocationId = isLocationAdmin
+  const bookingLocationId = isLocationScopedUser
     ? assignedBookingLocation?.id || assignedBookingLocation?._id
     : selectedLocationId || directEntryFeeLocation?.id;
   const isDirectEntryFeeUnavailable =
@@ -335,7 +335,7 @@ export default function BookingFlowRight() {
     !hasLocationError &&
     directEntryFees.length !== entryFeeIds.length;
   const shouldSkipLocationSelection =
-    isLocationAdmin ||
+    isLocationScopedUser ||
     Boolean(
       entryFeeIds.length &&
         (directEntryFeeLocation || isDirectEntryFeeUnavailable),
@@ -392,9 +392,7 @@ export default function BookingFlowRight() {
 
   useEffect(() => {
     if (
-      !["ADMIN", "LOCATION_ADMIN"].includes(currentUser?.role?.roleCode) ||
       !assignedLocationId ||
-      (entryFeeIds.length > 0 && !isLocationAdmin) ||
       isLoadingLocations ||
       hasLocationError
     ) {
@@ -425,9 +423,6 @@ export default function BookingFlowRight() {
     }
   }, [
     assignedLocationId,
-    isLocationAdmin,
-    currentUser?.role?.roleCode,
-    entryFeeIds.length,
     bookingLocations,
     isLoadingLocations,
     hasLocationError,
@@ -1086,7 +1081,7 @@ export default function BookingFlowRight() {
                 >
                   Choose what to book
                 </h2>
-                {isLocationAdmin && !assignedBookingLocation && (
+                {isLocationScopedUser && !assignedBookingLocation && (
                   <div
                     role="alert"
                     className="mt-3 rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800"
@@ -1267,7 +1262,7 @@ export default function BookingFlowRight() {
                   </section>
                 </div>
 
-                {!entryFeeId && !isLocationAdmin && (
+                {!entryFeeId && !isLocationScopedUser && (
                   <div className="mt-6 flex justify-start">
                     <button
                       type="button"
