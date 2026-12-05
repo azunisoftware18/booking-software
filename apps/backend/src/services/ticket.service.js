@@ -101,10 +101,18 @@ class TicketService {
     const isEntryFeeBooking =
       booking.bookingType === "ENTRY_FEE" || isCombinedAnnexureBooking;
     const thermalPageSize = [(72 * 72) / 25.4, 430];
+    const thermalReceiptPageSize = [
+      (72 * 72) / 25.4,
+      (297 * 72) / 25.4,
+    ];
     const initialPageSize =
-      isEntryFeeBooking && !isCombinedAnnexureBooking && format !== "a4"
-        ? thermalPageSize
-        : "A4";
+      format === "a4"
+        ? "A4"
+        : booking.bookingType === "ANNEXURE"
+          ? thermalReceiptPageSize
+          : isEntryFeeBooking
+            ? thermalPageSize
+            : "A4";
     const doc = new PDFDocument({ margin: 0, size: initialPageSize });
     const buffers = [];
     doc.on("data", buffers.push.bind(buffers));
@@ -119,7 +127,16 @@ class TicketService {
             margin: 1,
           })
         : null;
-      TicketService._drawAnnexureReceipt(doc, booking, activityQrImage);
+      if (format === "a4") {
+        TicketService._drawAnnexureReceipt(doc, booking, activityQrImage);
+      } else {
+        TicketService._drawThermalAnnexureReceipt(
+          doc,
+          booking,
+          activityQrImage,
+          thermalReceiptPageSize,
+        );
+      }
       doc.end();
       return pdfPromise;
     }
@@ -131,7 +148,16 @@ class TicketService {
             margin: 1,
           })
         : null;
-      TicketService._drawAnnexureReceipt(doc, booking, activityQrImage);
+      if (format === "a4") {
+        TicketService._drawAnnexureReceipt(doc, booking, activityQrImage);
+      } else {
+        TicketService._drawThermalAnnexureReceipt(
+          doc,
+          booking,
+          activityQrImage,
+          thermalReceiptPageSize,
+        );
+      }
       doc.addPage({ size: format === "a4" ? "A4" : thermalPageSize });
     }
 
@@ -540,6 +566,62 @@ class TicketService {
     return pdfPromise;
   }
 
+  static _getAnnexureReceiptItems(booking) {
+    const groupedItems = new Map();
+    for (const item of booking.annexureItems || []) {
+      const time = new Date(item.slotDateTime).toISOString().slice(11, 16);
+      const key = [
+        item.placeId,
+        time,
+        item.durationHours ?? "",
+        item.persons ?? 0,
+        item.students ?? 0,
+      ].join(":");
+      const group = groupedItems.get(key) || {
+        ...item,
+        amount: 0,
+        securityDeposit: 0,
+        hasStoredSecurityDeposit: true,
+        slotDates: [],
+      };
+      group.amount += Number(item.amount || 0);
+      if (item.securityDeposit == null) {
+        group.hasStoredSecurityDeposit = false;
+      } else {
+        group.securityDeposit += Number(item.securityDeposit);
+      }
+      group.slotDates.push(item.slotDateTime);
+      groupedItems.set(key, group);
+    }
+
+    return Array.from(groupedItems.values())
+      .map((item) => {
+        const sortedDates = item.slotDates.sort(
+          (first, second) => new Date(first) - new Date(second),
+        );
+        const option = item.place?.annexureOption;
+        const dayCount = sortedDates.length;
+        const venueCharges = Number(item.amount || 0);
+        const securityDeposit = item.hasStoredSecurityDeposit
+          ? item.securityDeposit
+          : (SECURITY_DEPOSIT_BY_OPTION[option] || 0) * dayCount;
+        const electricity =
+          (ELECTRICITY_CHARGE_BY_OPTION[option]?.[item.durationHours] || 0) *
+          dayCount;
+
+        return {
+          ...item,
+          firstSlotDateTime: sortedDates[0],
+          lastSlotDateTime: sortedDates[sortedDates.length - 1],
+          dayCount,
+          venueCharges,
+          securityDeposit,
+          electricity,
+          itemTotal: venueCharges + securityDeposit + electricity,
+        };
+      });
+  }
+
   static _drawAnnexureReceipt(doc, booking, activityQrImage) {
     const pageWidth = doc.page.width;
     const pageHeight = doc.page.height;
@@ -766,49 +848,13 @@ class TicketService {
       .text("Selected annexure options", margin, cursorY);
     cursorY += 22;
 
-    const groupedItems = new Map();
-    for (const item of booking.annexureItems || []) {
-      const time = new Date(item.slotDateTime).toISOString().slice(11, 16);
-      const key = [
-        item.placeId,
-        time,
-        item.durationHours ?? "",
-        item.persons ?? 0,
-        item.students ?? 0,
-      ].join(":");
-      const group = groupedItems.get(key) || {
-        ...item,
-        amount: 0,
-        securityDeposit: 0,
-        hasStoredSecurityDeposit: true,
-        slotDates: [],
-      };
-      group.amount += Number(item.amount || 0);
-      if (item.securityDeposit == null) {
-        group.hasStoredSecurityDeposit = false;
-      } else {
-        group.securityDeposit += Number(item.securityDeposit);
-      }
-      group.slotDates.push(item.slotDateTime);
-      groupedItems.set(key, group);
-    }
-
-    const sortedGroups = Array.from(groupedItems.values()).map((item) => {
-      const sortedDates = item.slotDates.sort(
-        (first, second) => new Date(first) - new Date(second)
-      );
-      return {
-        ...item,
-        firstSlotDateTime: sortedDates[0],
-        lastSlotDateTime: sortedDates[sortedDates.length - 1],
-      };
-    });
+    const receiptItems = TicketService._getAnnexureReceiptItems(booking);
 
     let venueChargesTotal = 0;
     let securityDepositTotal = 0;
     let electricityTotal = 0;
 
-    for (const item of sortedGroups) {
+    for (const item of receiptItems) {
       const detailColumnWidth = (contentWidth - 42) / 2;
       const detailLeftX = margin + 14;
       const detailRightX = detailLeftX + detailColumnWidth + 14;
@@ -939,20 +985,13 @@ class TicketService {
         hour12: true,
         timeZone: "UTC",
       });
-      const dayCount = item.slotDates.length;
+      const { dayCount, venueCharges, securityDeposit, electricity, itemTotal } =
+        item;
       const bookingDetails =
         item.durationHours != null
           ? `Duration: ${item.durationHours} hours · ${dayCount} ${dayCount === 1 ? "day" : "days"}`
           : `Persons: ${item.persons} · Students: ${item.students}`;
       const option = item.place.annexureOption;
-      const venueCharges = Number(item.amount || 0);
-      const securityDeposit = item.hasStoredSecurityDeposit
-        ? item.securityDeposit
-        : (SECURITY_DEPOSIT_BY_OPTION[option] || 0) * dayCount;
-      const electricity =
-        (ELECTRICITY_CHARGE_BY_OPTION[option]?.[item.durationHours] || 0) *
-        dayCount;
-      const itemTotal = venueCharges + securityDeposit + electricity;
 
       venueChargesTotal += venueCharges;
       securityDepositTotal += securityDeposit;
@@ -1085,6 +1124,338 @@ class TicketService {
         margin + 14,
         cursorY + 73,
         { width: contentWidth - 28, align: "right" }
+      );
+  }
+
+  static _drawThermalAnnexureReceipt(doc, booking, activityQrImage, pageSize) {
+    const pageWidth = doc.page.width;
+    const pageHeight = doc.page.height;
+    const margin = 12;
+    const contentWidth = pageWidth - margin * 2;
+    const colors = {
+      navy: "#0b2149",
+      brown: "#994113",
+      gold: "#b8860b",
+      text: "#333333",
+      muted: "#64748b",
+      border: "#e2e8f0",
+      background: "#f8fafc",
+      cream: "#f8f5ef",
+    };
+    const venueNames = [
+      ...new Set(
+        (booking.annexureItems || [])
+          .map((item) => item.place?.name)
+          .filter(Boolean),
+      ),
+    ];
+    const receiptTitle =
+      venueNames.join(", ") || booking.place?.name || "Venue Booking";
+    let cursorY = 12;
+
+    const normalizeValue = (value) => String(value ?? "").trim() || "—";
+    const measureField = (value, width = contentWidth) => {
+      doc.font("Helvetica-Bold").fontSize(8);
+      return 8 + doc.heightOfString(normalizeValue(value), { width }) + 3;
+    };
+    const drawField = (label, value, x, y, width = contentWidth) => {
+      const normalizedValue = normalizeValue(value);
+      doc
+        .font("Helvetica")
+        .fontSize(6)
+        .fillColor(colors.muted)
+        .text(label.toUpperCase(), x, y, { width });
+      doc
+        .font("Helvetica-Bold")
+        .fontSize(8)
+        .fillColor(colors.text)
+        .text(normalizedValue, x, y + 8, { width, lineGap: 1 });
+      return measureField(normalizedValue, width);
+    };
+    const drawHeader = () => {
+      if (fs.existsSync(LOGO_PATH)) {
+        doc.image(
+          LOGO_PATH,
+          (pageWidth - contentWidth) / 2,
+          cursorY,
+          { fit: [contentWidth, 36] },
+        );
+      }
+
+      let headerY = cursorY + 40;
+      doc.font("Helvetica-Bold").fontSize(10).fillColor(colors.navy);
+      const titleHeight = doc.heightOfString(receiptTitle, {
+        width: contentWidth,
+        align: "center",
+      });
+      doc.text(receiptTitle, margin, headerY, {
+        width: contentWidth,
+        align: "center",
+      });
+      headerY += titleHeight + 5;
+
+      const locationText = `Location: ${booking.location?.name || "—"}`;
+      doc.font("Helvetica").fontSize(7).fillColor(colors.muted);
+      const locationHeight = doc.heightOfString(locationText, {
+        width: contentWidth,
+        align: "center",
+      });
+      doc
+        .text(locationText, margin, headerY, {
+          width: contentWidth,
+          align: "center",
+        });
+      cursorY = headerY + locationHeight + 10;
+    };
+    const startNextPage = () => {
+      doc.addPage({ size: pageSize });
+      cursorY = 12;
+      drawHeader();
+    };
+    const ensureSpace = (height) => {
+      if (cursorY + height > pageHeight - margin) {
+        startNextPage();
+      }
+    };
+
+    drawHeader();
+
+    const locationDetails = [
+      booking.location?.name,
+      booking.location?.city,
+      booking.location?.state,
+      booking.location?.address,
+    ].filter(Boolean);
+    const bookedAt = new Date(booking.createdAt);
+    const bookingFields = [
+      [
+        "Booking ID",
+        String(booking.id || "")
+          .slice(-12)
+          .toUpperCase(),
+      ],
+      ["Contact number", booking.phone],
+      [
+        "Payment method / booking status",
+        `${booking.paymentMethod || "—"} / ${booking.status || "—"}`,
+      ],
+      ["Selected location", locationDetails.join(", ")],
+      ["Transaction ID", booking.txnId],
+      [
+        "Booking date / time",
+        Number.isNaN(bookedAt.getTime())
+          ? "—"
+          : `${indiaDateFormatter.format(bookedAt)} · ${indiaTimeFormatter.format(bookedAt)}`,
+      ],
+    ];
+    const bookingDetailsHeight =
+      24 +
+      bookingFields.reduce(
+        (height, [, value]) => height + measureField(value, contentWidth - 18),
+        0,
+      ) +
+      (activityQrImage ? 88 : 0) +
+      10;
+    ensureSpace(bookingDetailsHeight + 12);
+
+    doc
+      .roundedRect(margin, cursorY, contentWidth, bookingDetailsHeight, 6)
+      .fillAndStroke(colors.background, colors.border);
+    let fieldY = cursorY + 10;
+    doc
+      .font("Helvetica-Bold")
+      .fontSize(9)
+      .fillColor(colors.navy)
+      .text("Booking and payment details", margin + 9, fieldY, {
+        width: contentWidth - 18,
+      });
+    fieldY += 18;
+    for (const [label, value] of bookingFields) {
+      fieldY += drawField(label, value, margin + 9, fieldY, contentWidth - 18);
+    }
+
+    if (activityQrImage) {
+      const qrSize = 68;
+      const qrY = fieldY + 2;
+      doc.image(activityQrImage, (pageWidth - qrSize) / 2, qrY, {
+        fit: [qrSize, qrSize],
+      });
+      doc
+        .font("Helvetica-Bold")
+        .fontSize(7)
+        .fillColor(colors.navy)
+        .text("Activity entry QR", margin, qrY + qrSize + 2, {
+          width: contentWidth,
+          align: "center",
+        });
+    }
+    cursorY += bookingDetailsHeight + 12;
+
+    doc
+      .font("Helvetica-Bold")
+      .fontSize(10)
+      .fillColor(colors.navy)
+      .text("Selected annexure options", margin, cursorY);
+    cursorY += 17;
+
+    const receiptItems = TicketService._getAnnexureReceiptItems(booking);
+
+    let venueChargesTotal = 0;
+    let securityDepositTotal = 0;
+    let electricityTotal = 0;
+
+    for (const item of receiptItems) {
+      const option = item.place?.annexureOption;
+      const {
+        dayCount,
+        venueCharges,
+        securityDeposit,
+        electricity,
+        itemTotal,
+      } = item;
+      const dateOptions = {
+        day: "2-digit",
+        month: "2-digit",
+        year: "numeric",
+        timeZone: "UTC",
+      };
+      const startDate = new Date(item.firstSlotDateTime).toLocaleDateString(
+        "en-IN",
+        dateOptions,
+      );
+      const endDate = new Date(item.lastSlotDateTime).toLocaleDateString(
+        "en-IN",
+        dateOptions,
+      );
+      const dateRange =
+        startDate === endDate ? startDate : `${startDate} to ${endDate}`;
+      const time = new Date(item.firstSlotDateTime).toLocaleTimeString(
+        "en-IN",
+        {
+          hour: "numeric",
+          minute: "2-digit",
+          hour12: true,
+          timeZone: "UTC",
+        },
+      );
+      const bookingDetails =
+        item.durationHours != null
+          ? `Duration: ${item.durationHours} hours · ${dayCount} ${dayCount === 1 ? "day" : "days"}`
+          : `Persons: ${item.persons} · Students: ${item.students}`;
+      const programType =
+        item.programType === "Others" && item.otherProgramType
+          ? `${item.programType}: ${item.otherProgramType}`
+          : item.programType;
+      const details = [
+        ["Venue", item.place?.name],
+        [
+          "Program date",
+          `${dateRange} · ${time} · ${dayCount} ${dayCount === 1 ? "day" : "days"}`,
+        ],
+        ["Booking details", bookingDetails],
+        ["School / Institution", item.placeOrSchoolName],
+        ["Address", item.programAddress],
+        ["Program type", programType],
+        ["Students / audience", item.audienceSize],
+        ["No. of staff", item.staffCount],
+        ["VIP person", item.vipPersonName],
+        ["VIP person position", item.vipPersonPosition],
+        [
+          "Terms and conditions",
+          item.termsAndConditionsAccepted ? "Accepted" : "Not accepted",
+        ],
+      ].filter(([, value]) => value !== null && value !== undefined && value !== "");
+      const detailHeight = details.reduce(
+        (height, [, value]) => height + measureField(value, contentWidth - 18),
+        0,
+      );
+      const cardHeight = 24 + detailHeight + 74;
+      ensureSpace(cardHeight + 10);
+
+      doc
+        .roundedRect(margin, cursorY, contentWidth, cardHeight, 6)
+        .fillAndStroke(colors.cream, colors.gold);
+      let itemY = cursorY + 9;
+      doc
+        .font("Helvetica-Bold")
+        .fontSize(9)
+        .fillColor(colors.navy)
+        .text(
+          `${item.place?.annexure || "Annexure"}${option ? ` - ${option}` : ""}`,
+          margin + 9,
+          itemY,
+          { width: contentWidth - 18 },
+        );
+      itemY += 17;
+      for (const [label, value] of details) {
+        itemY += drawField(label, value, margin + 9, itemY, contentWidth - 18);
+      }
+
+      const amountRows = [
+        ["Venue charges", venueCharges],
+        ["Security deposit", securityDeposit],
+        ["Electricity", electricity],
+        ["Option total", itemTotal],
+      ];
+      itemY += 2;
+      amountRows.forEach(([label, amount], index) => {
+        doc
+          .font(index === amountRows.length - 1 ? "Helvetica-Bold" : "Helvetica")
+          .fontSize(index === amountRows.length - 1 ? 8 : 7)
+          .fillColor(index === amountRows.length - 1 ? colors.brown : colors.text)
+          .text(label, margin + 9, itemY, { width: contentWidth - 18 });
+        doc.text(
+          `Rs ${Number(amount).toFixed(2)}`,
+          margin + 9,
+          itemY,
+          { width: contentWidth - 18, align: "right" },
+        );
+        itemY += 14;
+      });
+      cursorY += cardHeight + 10;
+
+      venueChargesTotal += venueCharges;
+      securityDepositTotal += securityDeposit;
+      electricityTotal += electricity;
+    }
+
+    const summaryHeight = 84;
+    ensureSpace(summaryHeight);
+    doc
+      .roundedRect(margin, cursorY, contentWidth, summaryHeight, 6)
+      .fillAndStroke("#fff7ed", "#fed7aa");
+    const summaryRows = [
+      ["Venue charges", venueChargesTotal],
+      ["Security deposit", securityDepositTotal],
+      ["Electricity", electricityTotal],
+    ];
+    summaryRows.forEach(([label, amount], index) => {
+      const rowY = cursorY + 10 + index * 15;
+      doc
+        .font("Helvetica")
+        .fontSize(7)
+        .fillColor(colors.text)
+        .text(label, margin + 9, rowY, { width: contentWidth - 18 });
+      doc.text(`Rs ${Number(amount).toFixed(2)}`, margin + 9, rowY, {
+        width: contentWidth - 18,
+        align: "right",
+      });
+    });
+    doc
+      .font("Helvetica-Bold")
+      .fontSize(9)
+      .fillColor(colors.brown)
+      .text(
+        `Combined total: Rs ${Number(booking.totalAmount).toLocaleString(
+          "en-IN",
+          {
+            minimumFractionDigits: 2,
+            maximumFractionDigits: 2,
+          },
+        )}`,
+        margin + 9,
+        cursorY + 61,
+        { width: contentWidth - 18, align: "right" },
       );
   }
 
