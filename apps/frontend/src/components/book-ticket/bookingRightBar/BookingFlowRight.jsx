@@ -2620,9 +2620,6 @@ function ActivityElectricityFields({
   onVisitDateChange,
 }) {
   const now = new Date();
-  const today = new Intl.DateTimeFormat("en-CA", {
-    timeZone: "Asia/Kolkata",
-  }).format(now);
   const bookingDateTime = new Intl.DateTimeFormat("en-IN", {
     day: "2-digit",
     month: "2-digit",
@@ -2655,12 +2652,10 @@ function ActivityElectricityFields({
         </label>
         <label className="text-xs font-semibold text-slate-600">
           Program Date
-          <input
-            type="date"
-            min={today}
+          <WeekdayDatePicker
             value={visitDate}
-            onChange={(event) => onVisitDateChange(event.target.value)}
-            className="mt-1 block w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-normal text-slate-800"
+            onChange={onVisitDateChange}
+            inputClassName="block w-full cursor-pointer rounded-lg border border-slate-300 bg-white px-3 py-2 pr-10 text-sm font-normal text-slate-800"
           />
         </label>
         <label className="text-xs font-semibold text-slate-600">

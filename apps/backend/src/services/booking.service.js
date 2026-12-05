@@ -127,12 +127,9 @@ class BookingService {
           "Enter a valid visit date for the electricity charge",
         );
       }
-      if (
-        activityElectricityVisitDate.getUTCDay() === 1 ||
-        isSlotPast(otherActivityElectricityVisitDate, "23:59")
-      ) {
+      if (activityElectricityVisitDate.getUTCDay() === 1) {
         throw ApiError.badRequest(
-          "Select a future visit date that is not a Monday",
+          "Select a valid visit date that is not a Monday",
         );
       }
     }
@@ -736,15 +733,18 @@ class BookingService {
 
         const typeIds = tickets.map((ticket) => ticket.typeId);
 
-        const ticketTypes = await tx.ticketType.findMany({
-          where: {
-            id: {
-              in: typeIds,
-            },
-          },
-        });
+        const ticketTypes =
+          typeIds.length > 0
+            ? await tx.ticketType.findMany({
+                where: {
+                  id: {
+                    in: typeIds,
+                  },
+                },
+              })
+            : [];
 
-        if (!ticketTypes.length) {
+        if (typeIds.length > 0 && !ticketTypes.length) {
           throw ApiError.badRequest("Invalid ticket types");
         }
 
