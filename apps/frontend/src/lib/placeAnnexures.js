@@ -1,3 +1,5 @@
+export const ELECTRICITY_RATE_PER_UNIT = 15;
+
 export const ANNEXURE_OPTIONS = {
   A: [
     {

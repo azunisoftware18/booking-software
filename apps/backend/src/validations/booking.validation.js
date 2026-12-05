@@ -17,6 +17,12 @@ static get createBooking() {
 
 
     paymentMethod: z.enum(["CASH", "UPI", "ONLINE"]).optional(),
+    otherActivityElectricityName: z.string().trim().max(191).optional(),
+    otherActivityElectricityUnits: z.number().min(0).max(10000000).optional(),
+    otherActivityElectricityVisitDate: z
+      .string()
+      .regex(/^\d{4}-\d{2}-\d{2}$/)
+      .optional(),
 
     tickets: z.array(
       z.object({
@@ -45,6 +51,39 @@ static get createBooking() {
       })
     ).optional(),
   }).superRefine((data, ctx) => {
+    if (
+      Number(data.otherActivityElectricityUnits || 0) > 0 &&
+      !data.otherActivityElectricityName?.trim()
+    ) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["otherActivityElectricityName"],
+        message: "Enter a name for the electricity charge",
+      });
+    }
+
+    if (
+      Number(data.otherActivityElectricityUnits || 0) > 0 &&
+      !data.otherActivityElectricityVisitDate
+    ) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["otherActivityElectricityVisitDate"],
+        message: "Select a visit date for the electricity charge",
+      });
+    }
+
+    if (
+      Number(data.otherActivityElectricityUnits || 0) > 0 &&
+      !["ANNEXURE", "ENTRY_FEE"].includes(data.bookingType)
+    ) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["otherActivityElectricityUnits"],
+        message: "Electricity charges are only available for Entry Fee or Other Activities",
+      });
+    }
+
     if (
       data.bookingType !== "ENTRY_FEE" &&
       !data.slotDateTime
@@ -108,7 +147,13 @@ static get createBooking() {
           });
         }
       });
-    } else if (!data.tickets?.length) {
+    } else if (
+      !data.tickets?.length &&
+      !(
+        data.bookingType === "ENTRY_FEE" &&
+        Number(data.otherActivityElectricityUnits || 0) > 0
+      )
+    ) {
       ctx.addIssue({
         code: "custom",
         path: ["tickets"],
