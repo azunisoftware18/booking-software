@@ -55,6 +55,9 @@ class BookingService {
       phone,
       bookingType = "TICKET",
       paymentMethod = "UPI",
+      otherActivityElectricityName,
+      otherActivityElectricityUnits = 0,
+      otherActivityElectricityVisitDate,
     } = payload;
 
     // ------------------------------------------------------------
@@ -80,6 +83,62 @@ class BookingService {
     if (!["TICKET", "ENTRY_FEE", "ANNEXURE"].includes(bookingType)) {
       throw ApiError.badRequest("Invalid booking type");
     }
+
+    const activityElectricityUnits = Number(otherActivityElectricityUnits);
+    const activityElectricityName =
+      typeof otherActivityElectricityName === "string"
+        ? otherActivityElectricityName.trim()
+        : "";
+    if (
+      !Number.isFinite(activityElectricityUnits) ||
+      activityElectricityUnits < 0 ||
+      activityElectricityUnits > 10000000
+    ) {
+      throw ApiError.badRequest("Enter a valid electricity unit count");
+    }
+    if (
+      activityElectricityUnits > 0 &&
+      !["ENTRY_FEE", "ANNEXURE"].includes(bookingType)
+    ) {
+      throw ApiError.badRequest(
+        "Electricity charges are only available for Entry Fee or Other Activities",
+      );
+    }
+    if (activityElectricityUnits > 0 && !activityElectricityName) {
+      throw ApiError.badRequest("Enter a name for the electricity charge");
+    }
+    let activityElectricityVisitDate = null;
+    if (activityElectricityUnits > 0) {
+      if (!otherActivityElectricityVisitDate) {
+        throw ApiError.badRequest(
+          "Select a visit date for the electricity charge",
+        );
+      }
+
+      activityElectricityVisitDate = new Date(
+        `${otherActivityElectricityVisitDate}T00:00:00.000Z`,
+      );
+      if (
+        Number.isNaN(activityElectricityVisitDate.getTime()) ||
+        activityElectricityVisitDate.toISOString().slice(0, 10) !==
+          otherActivityElectricityVisitDate
+      ) {
+        throw ApiError.badRequest(
+          "Enter a valid visit date for the electricity charge",
+        );
+      }
+      if (
+        activityElectricityVisitDate.getUTCDay() === 1 ||
+        isSlotPast(otherActivityElectricityVisitDate, "23:59")
+      ) {
+        throw ApiError.badRequest(
+          "Select a future visit date that is not a Monday",
+        );
+      }
+    }
+    const activityElectricityAmount = roundCurrency(
+      activityElectricityUnits * ELECTRICITY_RATE_PER_UNIT,
+    );
 
     const weekdayInIndia = new Intl.DateTimeFormat("en-US", {
       weekday: "long",
@@ -109,7 +168,9 @@ class BookingService {
 
     if (
       bookingType !== "ANNEXURE" &&
-      (!Array.isArray(tickets) || tickets.length === 0)
+      (!Array.isArray(tickets) ||
+        (tickets.length === 0 &&
+          !(isEntryFeeBooking && activityElectricityUnits > 0)))
     ) {
       throw ApiError.badRequest("At least one ticket is required");
     }
@@ -216,6 +277,16 @@ class BookingService {
             );
           }
 
+          const requestedAnnexure = places[0]?.annexure;
+          const isOtherActivity = ["C", "D"].includes(
+            String(requestedAnnexure || "").toUpperCase(),
+          );
+          if (activityElectricityUnits > 0 && !isOtherActivity) {
+            throw ApiError.badRequest(
+              "Electricity charges are only available for Other Activities",
+            );
+          }
+
           const expandedAnnexureItems = annexureItems.flatMap((item) => {
             const startDateTime = new Date(item.slotDateTime);
             if (Number.isNaN(startDateTime.getTime())) {
@@ -257,7 +328,6 @@ class BookingService {
             return dailyItems;
           });
 
-          const requestedAnnexure = places[0]?.annexure;
           const normalizedLocationValues = [
             selectedLocation.name,
             selectedLocation.city,
@@ -395,7 +465,8 @@ class BookingService {
                 !Number.isInteger(students) ||
                 persons < 0 ||
                 students < 0 ||
-                persons + students < 1 ||
+                (persons + students < 1 &&
+                  !(isOtherActivity && activityElectricityUnits > 0)) ||
                 (persons > 0 && place.ratePerPerson === null) ||
                 (students > 0 && place.ratePerStudent === null)
               ) {
@@ -588,7 +659,11 @@ class BookingService {
           }
 
           const combinedTotalAmount =
-            Math.round((totalAmount + combinedTicketAmount) * 100) / 100;
+            roundCurrency(
+              totalAmount +
+                combinedTicketAmount +
+                activityElectricityAmount,
+            );
           const combinedTotalSeats = totalSeats + combinedTicketSeats;
           const primaryItem = normalizedItems[0];
 
@@ -605,6 +680,24 @@ class BookingService {
               paymentMethod,
               totalAmount: combinedTotalAmount,
               totalSeats: combinedTotalSeats,
+              otherActivityElectricityName:
+                activityElectricityUnits > 0
+                  ? activityElectricityName
+                  : null,
+              otherActivityElectricityUnits:
+                activityElectricityUnits > 0 ? activityElectricityUnits : null,
+              otherActivityElectricityAmount:
+                activityElectricityUnits > 0
+                  ? activityElectricityAmount
+                  : null,
+              otherActivityElectricityRatePerUnit:
+                activityElectricityUnits > 0
+                  ? ELECTRICITY_RATE_PER_UNIT
+                  : null,
+              otherActivityElectricityVisitDate:
+                activityElectricityUnits > 0
+                  ? activityElectricityVisitDate
+                  : null,
               status: paymentMethod === "ONLINE" ? "PENDING" : "PAID",
               expiresAt,
               txnId,
@@ -685,6 +778,8 @@ class BookingService {
           totalSeats += quantity;
         });
 
+        totalAmount = roundCurrency(totalAmount + activityElectricityAmount);
+
         let slotDate = null;
 
         if (!isEntryFeeBooking) {
@@ -752,6 +847,20 @@ class BookingService {
             paymentMethod,
             totalAmount,
             totalSeats,
+            otherActivityElectricityName:
+              activityElectricityUnits > 0 ? activityElectricityName : null,
+            otherActivityElectricityUnits:
+              activityElectricityUnits > 0 ? activityElectricityUnits : null,
+            otherActivityElectricityAmount:
+              activityElectricityUnits > 0 ? activityElectricityAmount : null,
+            otherActivityElectricityRatePerUnit:
+              activityElectricityUnits > 0
+                ? ELECTRICITY_RATE_PER_UNIT
+                : null,
+            otherActivityElectricityVisitDate:
+              activityElectricityUnits > 0
+                ? activityElectricityVisitDate
+                : null,
 
             // CASH / UPI direct complete honge
             // ONLINE payment ke liye PENDING rahega

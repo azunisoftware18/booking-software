@@ -19,7 +19,7 @@ import {
 import DateSelector from "./bookingParts/DateSelector";
 import TicketCounter from "./bookingParts/TicketCounter";
 import VisitorForm from "./bookingParts/VisitorForm";
-import { ANNEXURE_OPTIONS } from "@/lib/placeAnnexures";
+import { ANNEXURE_OPTIONS,   ELECTRICITY_RATE_PER_UNIT } from "@/lib/placeAnnexures";
 import {
   ArrowRight,
   CalendarDays,
@@ -217,6 +217,12 @@ export default function BookingFlowRight() {
   const [locationSelectionStep, setLocationSelectionStep] = useState(1);
   const [locationConfirmed, setLocationConfirmed] = useState(false);
   const [selectedAnnexure, setSelectedAnnexure] = useState(null);
+  const [activityElectricityName, setActivityElectricityName] = useState("");
+  const [activityElectricityUnits, setActivityElectricityUnits] = useState("");
+  const [activityElectricityVisitDate, setActivityElectricityVisitDate] =
+    useState("");
+  const [activityElectricityApplicable, setActivityElectricityApplicable] =
+    useState(false);
   const [showDepositForm, setShowDepositForm] = useState(false);
   const [showVenueTerms, setShowVenueTerms] = useState(false);
   const [annexureDraftItems, setAnnexureDraftItems] = useState({});
@@ -450,14 +456,50 @@ export default function BookingFlowRight() {
     annexureRentalTotal +
     annexureSecurityDepositTotal +
     annexureElectricityTotal;
+  const activityElectricityUnitCount = Number(activityElectricityUnits || 0);
+  const activityElectricityAmount =
+    Number.isFinite(activityElectricityUnitCount) &&
+    activityElectricityUnitCount > 0
+      ? activityElectricityUnitCount * ELECTRICITY_RATE_PER_UNIT
+      : 0;
+  const hasActivityElectricityCharge = activityElectricityAmount > 0;
 
   const finishEntryFeeBooking = (selectedEntryFees) => {
     if (isMondayClosureDay) return;
 
-    const firstEntryFee = selectedEntryFees[0];
+    const electricityUnits = Number(activityElectricityUnits || 0);
+    if (
+      !Number.isFinite(electricityUnits) ||
+      electricityUnits < 0 ||
+      electricityUnits > 10000000
+    ) {
+      setBookingError("Enter a valid electricity unit count.");
+      return;
+    }
+    if (electricityUnits > 0 && !activityElectricityName.trim()) {
+      setBookingError("Enter a name for the electricity charge.");
+      return;
+    }
+    if (electricityUnits > 0 && !activityElectricityVisitDate) {
+      setBookingError("Select a visit date for the electricity charge.");
+      return;
+    }
+    if (electricityUnits > 0 && isMondayDate(activityElectricityVisitDate)) {
+      setBookingError("Visit dates are not available on Mondays.");
+      return;
+    }
+
+    const firstEntryFee =
+      selectedEntryFees[0] || activeEntryFeeGroup?.entryFees?.[0];
+    const bookingLocation =
+      selectedLocation || directEntryFeeLocation || assignedBookingLocation;
+    if (!firstEntryFee || !bookingLocation) {
+      setBookingError("The entry fee venue could not be found.");
+      return;
+    }
     const venueId = firstEntryFee.venueId || firstEntryFee.placeId;
     const venue =
-      selectedLocation?.venues?.find(
+      bookingLocation?.venues?.find(
         (item) => String(item.id || item._id) === String(venueId),
       ) || firstEntryFee.place;
 
@@ -471,7 +513,7 @@ export default function BookingFlowRight() {
     dispatch(
       setCurrentPlace({
         ...venue,
-        bookingLocation: selectedLocation,
+        bookingLocation,
       }),
     );
     dispatch(
@@ -488,18 +530,19 @@ export default function BookingFlowRight() {
             total +
             getEntryFeePriceBreakdown(entryFee).total *
               Number(entryFee.quantity || 0),
-          0,
+          activityElectricityAmount,
         ),
       ),
     );
     setRequiresActivityDisclaimer(false);
-    setEntryFeeVenueId(venue.id);
+    setActivityElectricityApplicable(false);
+    setEntryFeeVenueId(venue.id || venue._id);
     setSelectedEntryFeeGroup(null);
     setPendingEntryFeeBooking(null);
     setSelectedAnnexure(null);
     setIsDirectEntryFeeModalDismissed(true);
     // setSelectedLocationId(selectedLocation.id);
-    setSelectedLocationId(String(selectedLocation._id ?? selectedLocation.id));
+    setSelectedLocationId(String(bookingLocation._id ?? bookingLocation.id));
     setLocationConfirmed(true);
 
     setStep(3);
@@ -508,6 +551,10 @@ export default function BookingFlowRight() {
   const startBookingForEntryFee = (selectedEntryFees) => {
     if (isMondayClosureDay) return;
 
+    setActivityElectricityName("");
+    setActivityElectricityUnits("");
+    setActivityElectricityVisitDate("");
+    setActivityElectricityApplicable(false);
     if (!planetariumPlaces.length) {
       finishEntryFeeBooking(selectedEntryFees);
       return;
@@ -527,6 +574,33 @@ export default function BookingFlowRight() {
     if (isMondayClosureDay) return;
 
     const selectedItems = Object.values(annexureDraftItems);
+    const isOtherActivityBooking = selectedItems.every((item) =>
+      ["C", "D"].includes(String(item.place.annexure || "").toUpperCase()),
+    );
+    const electricityUnits = isOtherActivityBooking
+      ? Number(activityElectricityUnits || 0)
+      : 0;
+    if (
+      !Number.isFinite(electricityUnits) ||
+      electricityUnits < 0 ||
+      electricityUnits > 10000000
+    ) {
+      setBookingError("Enter a valid electricity unit count.");
+      return;
+    }
+    if (electricityUnits > 0 && !activityElectricityName.trim()) {
+      setBookingError("Enter a name for the electricity charge.");
+      return;
+    }
+    if (electricityUnits > 0 && !activityElectricityVisitDate) {
+      setBookingError("Select a visit date for the electricity charge.");
+      return;
+    }
+    if (electricityUnits > 0 && isMondayDate(activityElectricityVisitDate)) {
+      setBookingError("Visit dates are not available on Mondays.");
+      return;
+    }
+
     if (
       !selectedItems.length ||
       selectedItems.some(
@@ -536,7 +610,10 @@ export default function BookingFlowRight() {
           !hasRequiredDurationDetails(item) ||
           (item.endDate && item.endDate < item.date) ||
           (item.rateMode === "headcount" &&
-            Number(item.persons || 0) + Number(item.students || 0) < 1),
+            Number(item.persons || 0) +
+              Number(item.students || 0) <
+              1 &&
+            electricityUnits <= 0),
       )
     ) {
       return;
@@ -561,7 +638,11 @@ export default function BookingFlowRight() {
       0,
     );
     const totalAmount = Number(
-      (annexureTotal + entryFeeTicketAmount).toFixed(2),
+      (
+        annexureTotal +
+        entryFeeTicketAmount +
+        electricityUnits * ELECTRICITY_RATE_PER_UNIT
+      ).toFixed(2),
     );
     const bookingItems = selectedItems.map((item) => ({
       placeId: item.place.id,
@@ -587,6 +668,7 @@ export default function BookingFlowRight() {
     }));
 
     setBookingError("");
+    setActivityElectricityApplicable(isOtherActivityBooking);
     dispatch(resetBooking());
     dispatch(
       setCurrentPlace({
@@ -713,6 +795,10 @@ export default function BookingFlowRight() {
 
       const isEntryFeeBooking = Boolean(entryFeeVenueId);
       const isAnnexureBooking = Boolean(annexureBookingItems?.length);
+      const hasActivityElectricityCharge =
+        Number(activityElectricityUnits) > 0 &&
+        (isEntryFeeBooking ||
+          (isAnnexureBooking && activityElectricityApplicable));
 
       if (
         requiresActivityDisclaimer &&
@@ -721,7 +807,7 @@ export default function BookingFlowRight() {
         throw new Error("Please acknowledge the activity booking disclaimer.");
       }
 
-      if (!isEntryFeeBooking) {
+      if (!isEntryFeeBooking && !isAnnexureBooking) {
         if (!reduxData?.date || !reduxData?.slot?.time) {
           throw new Error("Please select a valid date and slot");
         }
@@ -735,7 +821,9 @@ export default function BookingFlowRight() {
         }));
 
       if (
-        (!isAnnexureBooking && tickets.length === 0) ||
+        (!isAnnexureBooking &&
+          tickets.length === 0 &&
+          !(isEntryFeeBooking && hasActivityElectricityCharge)) ||
         tickets.some(
           (ticket) =>
             !Number.isSafeInteger(ticket.quantity) || ticket.quantity <= 0,
@@ -785,6 +873,14 @@ export default function BookingFlowRight() {
         totalSeats,
         tickets,
         ...(isAnnexureBooking ? { annexureItems: annexureBookingItems } : {}),
+        ...(hasActivityElectricityCharge && activityElectricityName.trim()
+          ? {
+              otherActivityElectricityName: activityElectricityName.trim(),
+              otherActivityElectricityUnits: Number(activityElectricityUnits),
+              otherActivityElectricityVisitDate:
+                activityElectricityVisitDate,
+            }
+          : {}),
       };
 
       const res = await createBooking(payload);
@@ -1370,6 +1466,29 @@ export default function BookingFlowRight() {
                       }
                     />
                   ))}
+              {!showDepositForm &&
+                ["C", "D"].includes(
+                  String(selectedAnnexure.annexure || "").toUpperCase(),
+                ) && (
+                  <ActivityElectricityFields
+                    name={activityElectricityName}
+                    units={activityElectricityUnits}
+                    visitDate={activityElectricityVisitDate}
+                    amount={activityElectricityAmount}
+                    onNameChange={(value) => {
+                      setActivityElectricityName(value);
+                      setBookingError("");
+                    }}
+                    onUnitsChange={(value) => {
+                      setActivityElectricityUnits(value);
+                      setBookingError("");
+                    }}
+                    onVisitDateChange={(value) => {
+                      setActivityElectricityVisitDate(value);
+                      setBookingError("");
+                    }}
+                  />
+                )}
             </div>
 
             <div className="mt-5 flex items-center justify-between rounded-xl bg-slate-50 px-4 py-3 text-sm font-semibold text-slate-700">
@@ -1382,7 +1501,7 @@ export default function BookingFlowRight() {
                 {showDepositForm ? "" : "Rental: "}₹
                 {(showDepositForm
                   ? annexurePayableTotal
-                  : annexureRentalTotal
+                  : annexureRentalTotal + activityElectricityAmount
                 ).toFixed(2)}
               </span>
             </div>
@@ -1401,6 +1520,13 @@ export default function BookingFlowRight() {
                   {annexureElectricityTotal.toFixed(2)}
                 </p>
               </div>
+            )}
+            {!showDepositForm && activityElectricityAmount > 0 && (
+              <p className="mt-2 text-sm text-slate-600">
+                Electricity charges ({activityElectricityUnits} units × ₹
+                {ELECTRICITY_RATE_PER_UNIT}): ₹
+                {activityElectricityAmount.toFixed(2)}
+              </p>
             )}
 
             <div className="mt-5 flex justify-end gap-3">
@@ -1458,7 +1584,8 @@ export default function BookingFlowRight() {
                         (item.rateMode === "headcount" &&
                           Number(item.persons || 0) +
                             Number(item.students || 0) <
-                            1),
+                            1 &&
+                          !hasActivityElectricityCharge),
                     ))
                 }
                 onClick={() => {
@@ -1669,6 +1796,26 @@ export default function BookingFlowRight() {
                     />
                   ))}
                 </div>
+                <div className="mt-3">
+                  <ActivityElectricityFields
+                    name={activityElectricityName}
+                    units={activityElectricityUnits}
+                    visitDate={activityElectricityVisitDate}
+                    amount={activityElectricityAmount}
+                    onNameChange={(value) => {
+                      setActivityElectricityName(value);
+                      setBookingError("");
+                    }}
+                    onUnitsChange={(value) => {
+                      setActivityElectricityUnits(value);
+                      setBookingError("");
+                    }}
+                    onVisitDateChange={(value) => {
+                      setActivityElectricityVisitDate(value);
+                      setBookingError("");
+                    }}
+                  />
+                </div>
               </section>
             )}
             <div className="mt-4 flex items-center justify-between rounded-xl bg-slate-50 px-4 py-3 text-sm font-semibold text-slate-700">
@@ -1693,11 +1840,20 @@ export default function BookingFlowRight() {
                     Activities: ₹{annexurePayableTotal.toFixed(2)}
                   </span>
                 )}
+                {activityElectricityAmount > 0 && (
+                  <span className="mt-1 block text-xs font-medium text-slate-500">
+                    Electricity charges ({activityElectricityUnits} units × ₹
+                    {ELECTRICITY_RATE_PER_UNIT}): ₹
+                    {activityElectricityAmount.toFixed(2)}
+                  </span>
+                )}
               </span>
               <span className="text-[#994113]">
                 ₹
                 {(
-                  selectedEntryFeeTotals.total + annexurePayableTotal
+                  selectedEntryFeeTotals.total +
+                  annexurePayableTotal +
+                  activityElectricityAmount
                 ).toFixed(2)}
               </span>
             </div>
@@ -1728,7 +1884,8 @@ export default function BookingFlowRight() {
                   (!Object.values(selectedEntryFeeQuantities).some(
                     (quantity) => Number(quantity) > 0,
                   ) &&
-                    selectedAnnexureItems.length === 0)
+                    selectedAnnexureItems.length === 0 &&
+                    !hasActivityElectricityCharge)
                 }
                 onClick={() => {
                   const selectedEntryFees = activeEntryFeeGroup.entryFees
@@ -1761,7 +1918,8 @@ export default function BookingFlowRight() {
                         (item.rateMode === "headcount" &&
                           Number(item.persons || 0) +
                             Number(item.students || 0) <
-                            1),
+                            1 &&
+                          !hasActivityElectricityCharge),
                     );
                     if (invalidActivity) {
                       setBookingError(
@@ -1774,6 +1932,8 @@ export default function BookingFlowRight() {
                     startBookingForAnnexureOptions(selectedEntryFees);
                   } else if (selectedEntryFees.length) {
                     finishEntryFeeBooking(selectedEntryFees);
+                  } else if (hasActivityElectricityCharge) {
+                    finishEntryFeeBooking([]);
                   }
                 }}
                 className="rounded-xl bg-linear-to-r from-jaipur-dark to-[#994113] px-5 py-3 font-bold text-white transition-opacity disabled:cursor-not-allowed disabled:opacity-50"
@@ -2420,6 +2580,87 @@ function AnnexureOptionRow({ venue, value, onChange, onShowTerms }) {
 // ============================================================
 // STEP RENDERER
 // ============================================================
+function ActivityElectricityFields({
+  name,
+  units,
+  visitDate,
+  onNameChange,
+  onUnitsChange,
+  onVisitDateChange,
+}) {
+  const now = new Date();
+  const today = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Kolkata",
+  }).format(now);
+  const bookingDateTime = new Intl.DateTimeFormat("en-IN", {
+    day: "2-digit",
+    month: "2-digit",
+    year: "numeric",
+    hour: "numeric",
+    minute: "2-digit",
+    hour12: true,
+    timeZone: "Asia/Kolkata",
+  }).format(now);
+
+  return (
+    <section className="rounded-xl border border-slate-200 bg-white p-4">
+      <div className="flex items-center justify-between gap-3">
+        <h3 className="text-sm font-bold text-slate-800">
+          Electricity charges <span className="font-normal">(Optional)</span>
+        </h3>
+        <span className="rounded-full bg-amber-50 px-2.5 py-1 text-xs font-semibold text-amber-800">
+          ₹{ELECTRICITY_RATE_PER_UNIT} / unit
+        </span>
+      </div>
+      <div className="mt-3 grid gap-3 sm:grid-cols-2">
+        <label className="text-xs font-semibold text-slate-600">
+          Booking Date &amp; Time
+          <input
+            type="text"
+            readOnly
+            value={bookingDateTime}
+            className="mt-1 block w-full rounded-lg border border-slate-300 bg-slate-50 px-3 py-2 text-sm font-normal text-slate-700"
+          />
+        </label>
+        <label className="text-xs font-semibold text-slate-600">
+          Program Date
+          <input
+            type="date"
+            min={today}
+            value={visitDate}
+            onChange={(event) => onVisitDateChange(event.target.value)}
+            className="mt-1 block w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-normal text-slate-800"
+          />
+        </label>
+        <label className="text-xs font-semibold text-slate-600">
+          Name
+          <input
+            type="text"
+            maxLength={191}
+            value={name}
+            onChange={(event) => onNameChange(event.target.value)}
+            placeholder="Enter name"
+            className="mt-1 block w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-normal text-slate-800"
+          />
+        </label>
+        <label className="text-xs font-semibold text-slate-600">
+          Units
+          <input
+            type="number"
+            min="0"
+            max="10000000"
+            step="0.01"
+            value={units}
+            onChange={(event) => onUnitsChange(event.target.value)}
+            placeholder="Enter units"
+            className="mt-1 block w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-normal text-slate-800"
+          />
+        </label>
+      </div>
+    </section>
+  );
+}
+
 function renderStep(step, props) {
   const {
     setStep,

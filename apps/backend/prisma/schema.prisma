@@ -165,6 +165,12 @@ model Booking {
   totalAmount Float @map("total_amount")
   totalSeats  Int   @map("total_seats")
 
+  otherActivityElectricityName   String? @map("other_activity_electricity_name") @db.VarChar(191)
+  otherActivityElectricityUnits  Float?  @map("other_activity_electricity_units")
+  otherActivityElectricityAmount Float?  @map("other_activity_electricity_amount")
+  otherActivityElectricityRatePerUnit Float? @map("other_activity_electricity_rate_per_unit")
+  otherActivityElectricityVisitDate DateTime? @map("other_activity_electricity_visit_date")
+
   status    String    @default("PENDING")
   expiresAt DateTime? @map("expires_at")
 

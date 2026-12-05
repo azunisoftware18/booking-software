@@ -14,7 +14,14 @@ import { fileURLToPath } from "node:url";
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
-const LOGO_PATH = path.resolve(__dirname, "../../uploads/ticklogo.png");
+const LOGO_PATH_CANDIDATES = [
+  path.resolve(__dirname, "../../../frontend/public/ticklogo.png"),
+  path.resolve(__dirname, "../../../frontend/public/logo.jpg"),
+  path.resolve(__dirname, "../../uploads/ticklogo.png"),
+];
+
+const getTicketLogoPath = () =>
+  LOGO_PATH_CANDIDATES.find((logoPath) => fs.existsSync(logoPath));
 const indiaDateFormatter = new Intl.DateTimeFormat("en-GB", {
   day: "2-digit",
   month: "2-digit",
@@ -98,6 +105,11 @@ class TicketService {
       booking.bookingType === "ANNEXURE" &&
       Array.isArray(booking.tickets) &&
       booking.tickets.length > 0;
+    const isElectricityOnlyBooking =
+      booking.bookingType === "ENTRY_FEE" &&
+      Array.isArray(booking.tickets) &&
+      booking.tickets.length === 0 &&
+      Number(booking.otherActivityElectricityUnits || 0) > 0;
     const isEntryFeeBooking =
       booking.bookingType === "ENTRY_FEE" || isCombinedAnnexureBooking;
     const thermalPageSize = [(72 * 72) / 25.4, 430];
@@ -108,7 +120,7 @@ class TicketService {
     const initialPageSize =
       format === "a4"
         ? "A4"
-        : booking.bookingType === "ANNEXURE"
+        : booking.bookingType === "ANNEXURE" || isElectricityOnlyBooking
           ? thermalReceiptPageSize
           : isEntryFeeBooking
             ? thermalPageSize
@@ -120,7 +132,10 @@ class TicketService {
       doc.on("end", () => resolve(Buffer.concat(buffers)))
     );
 
-    if (booking.bookingType === "ANNEXURE" && !isCombinedAnnexureBooking) {
+    if (
+      (booking.bookingType === "ANNEXURE" && !isCombinedAnnexureBooking) ||
+      isElectricityOnlyBooking
+    ) {
       const activityQrImage = booking.activityQrCode
         ? await QRCode.toDataURL(booking.activityQrCode, {
             width: 400,
@@ -325,8 +340,9 @@ class TicketService {
     let cursorY = 0;
 
     const drawHeader = () => {
-      if (fs.existsSync(LOGO_PATH)) {
-        doc.image(LOGO_PATH, (pageWidth - 155) / 2, 12, {
+      const logoPath = getTicketLogoPath();
+      if (logoPath) {
+        doc.image(logoPath, (pageWidth - 155) / 2, 12, {
           fit: [155, 60],
           align: "center",
           valign: "center",
@@ -644,13 +660,19 @@ class TicketService {
           .filter(Boolean)
       ),
     ];
-    const receiptTitle =
-      venueNames.join(", ") || booking.place?.name || "Venue Booking";
+    const isElectricityOnlyBooking =
+      booking.bookingType === "ENTRY_FEE" &&
+      !booking.tickets?.length &&
+      Number(booking.otherActivityElectricityUnits || 0) > 0;
+    const receiptTitle = isElectricityOnlyBooking
+      ? "Electricity Charges Receipt"
+      : venueNames.join(", ") || booking.place?.name || "Venue Booking";
     let cursorY = 0;
 
     const drawHeader = () => {
-      if (fs.existsSync(LOGO_PATH))
-        doc.image(LOGO_PATH, (pageWidth - 155) / 2, 12, {
+      const logoPath = getTicketLogoPath();
+      if (logoPath)
+        doc.image(logoPath, (pageWidth - 155) / 2, 12, {
           fit: [155, 60],
           align: "center",
           valign: "center",
@@ -845,7 +867,13 @@ class TicketService {
       .font("Helvetica-Bold")
       .fontSize(13)
       .fillColor(colors.navy)
-      .text("Selected annexure options", margin, cursorY);
+      .text(
+        isElectricityOnlyBooking
+          ? "Electricity charge details"
+          : "Selected annexure options",
+        margin,
+        cursorY
+      );
     cursorY += 22;
 
     const receiptItems = TicketService._getAnnexureReceiptItems(booking);
@@ -1077,7 +1105,80 @@ class TicketService {
       cursorY += cardHeight + 10;
     }
 
-    const totalSummaryHeight = 105;
+    const hasActivityElectricityCharge =
+      Number(booking.otherActivityElectricityUnits || 0) > 0;
+    const activityElectricityAmount = Number(
+      booking.otherActivityElectricityAmount || 0,
+    );
+    if (hasActivityElectricityCharge) {
+      const chargeCardHeight = 66;
+      const bookedAt = new Date(booking.createdAt);
+      const visitDateValue = booking.otherActivityElectricityVisitDate;
+      const visitDate = visitDateValue ? new Date(visitDateValue) : null;
+      const bookingDateTime = Number.isNaN(bookedAt.getTime())
+        ? "—"
+        : `${indiaDateFormatter.format(bookedAt)} ${indiaTimeFormatter.format(bookedAt)}`;
+      const visitDateText = !visitDate || Number.isNaN(visitDate.getTime())
+        ? "—"
+        : indiaDateFormatter.format(visitDate);
+      if (cursorY + chargeCardHeight > pageHeight - margin) {
+        doc.addPage();
+        drawHeader();
+      }
+      doc
+        .roundedRect(margin, cursorY, contentWidth, chargeCardHeight, 8)
+        .fillAndStroke("#fff7ed", "#fed7aa")
+        .font("Helvetica-Bold")
+        .fontSize(10)
+        .fillColor(colors.navy)
+        .text("Other Activities electricity charge", margin + 14, cursorY + 8, {
+          width: contentWidth - 120,
+        })
+        .font("Helvetica")
+        .fontSize(9)
+        .fillColor(colors.text)
+        .text(
+          `${booking.otherActivityElectricityName} · ${booking.otherActivityElectricityUnits} units x Rs ${booking.otherActivityElectricityRatePerUnit || ELECTRICITY_RATE_PER_UNIT}/unit`,
+          margin + 14,
+          cursorY + 25,
+          { width: contentWidth - 28, ellipsis: true },
+        )
+        .text(
+          `Booking date/time: ${bookingDateTime} · Program date: ${visitDateText}`,
+          margin + 14,
+          cursorY + 43,
+          { width: contentWidth - 28, ellipsis: true },
+        )
+        .font("Helvetica-Bold")
+        .fontSize(10)
+        .fillColor(colors.navy)
+        .text(
+          `Rs ${activityElectricityAmount.toFixed(2)}`,
+          margin + 14,
+          cursorY + 8,
+          { width: contentWidth - 28, align: "right" },
+        );
+      cursorY += chargeCardHeight + 10;
+    }
+
+    const summaryRows = isElectricityOnlyBooking
+      ? [["Other Activities electricity", activityElectricityAmount]]
+      : [
+          ["Venue charges", venueChargesTotal],
+          ["Security deposit", securityDepositTotal],
+          ["Electricity (Rs.15 per unit)", electricityTotal],
+        ];
+    if (hasActivityElectricityCharge && !isElectricityOnlyBooking) {
+      summaryRows.push([
+        "Other Activities electricity",
+        activityElectricityAmount,
+      ]);
+    }
+    const totalSummaryHeight = isElectricityOnlyBooking
+      ? 78
+      : hasActivityElectricityCharge
+        ? 124
+        : 105;
     if (cursorY + totalSummaryHeight > pageHeight - margin) {
       doc.addPage();
       drawHeader();
@@ -1086,17 +1187,16 @@ class TicketService {
     doc
       .roundedRect(margin, cursorY, contentWidth, totalSummaryHeight, 8)
       .fillAndStroke("#fff7ed", "#fed7aa");
-    const summaryRows = [
-      ["Venue charges", venueChargesTotal],
-      ["Security deposit", securityDepositTotal],
-      ["Electricity (Rs.15 per unit)", electricityTotal],
-    ];
     summaryRows.forEach(([label, amount], index) => {
       doc
         .font("Helvetica")
         .fontSize(9)
         .fillColor(colors.text)
-        .text(label, margin + 14, cursorY + 13 + index * 19);
+        .text(
+          label,
+          margin + 14,
+          cursorY + (isElectricityOnlyBooking ? 12 : 13 + index * 19),
+        );
       doc
         .font("Helvetica")
         .fontSize(9)
@@ -1104,7 +1204,7 @@ class TicketService {
         .text(
           `Rs ${Number(amount).toFixed(2)}`,
           margin + 14,
-          cursorY + 13 + index * 19,
+          cursorY + (isElectricityOnlyBooking ? 12 : 13 + index * 19),
           { width: contentWidth - 28, align: "right" }
         );
     });
@@ -1122,7 +1222,12 @@ class TicketService {
           }
         )}`,
         margin + 14,
-        cursorY + 73,
+        cursorY +
+          (isElectricityOnlyBooking
+            ? 49
+            : hasActivityElectricityCharge
+              ? 92
+              : 73),
         { width: contentWidth - 28, align: "right" }
       );
   }
@@ -1149,8 +1254,13 @@ class TicketService {
           .filter(Boolean),
       ),
     ];
-    const receiptTitle =
-      venueNames.join(", ") || booking.place?.name || "Venue Booking";
+    const isElectricityOnlyBooking =
+      booking.bookingType === "ENTRY_FEE" &&
+      !booking.tickets?.length &&
+      Number(booking.otherActivityElectricityUnits || 0) > 0;
+    const receiptTitle = isElectricityOnlyBooking
+      ? "Electricity Charges Receipt"
+      : venueNames.join(", ") || booking.place?.name || "Venue Booking";
     let cursorY = 12;
 
     const normalizeValue = (value) => String(value ?? "").trim() || "—";
@@ -1173,9 +1283,10 @@ class TicketService {
       return measureField(normalizedValue, width);
     };
     const drawHeader = () => {
-      if (fs.existsSync(LOGO_PATH)) {
+      const logoPath = getTicketLogoPath();
+      if (logoPath) {
         doc.image(
-          LOGO_PATH,
+          logoPath,
           (pageWidth - contentWidth) / 2,
           cursorY,
           { fit: [contentWidth, 36] },
@@ -1295,7 +1406,13 @@ class TicketService {
       .font("Helvetica-Bold")
       .fontSize(10)
       .fillColor(colors.navy)
-      .text("Selected annexure options", margin, cursorY);
+      .text(
+        isElectricityOnlyBooking
+          ? "Electricity charge details"
+          : "Selected annexure options",
+        margin,
+        cursorY,
+      );
     cursorY += 17;
 
     const receiptItems = TicketService._getAnnexureReceiptItems(booking);
@@ -1419,18 +1536,74 @@ class TicketService {
       electricityTotal += electricity;
     }
 
-    const summaryHeight = 84;
+    const hasActivityElectricityCharge =
+      Number(booking.otherActivityElectricityUnits || 0) > 0;
+    const activityElectricityAmount = Number(
+      booking.otherActivityElectricityAmount || 0,
+    );
+    if (hasActivityElectricityCharge) {
+      const chargeCardHeight = 66;
+      const bookedAt = new Date(booking.createdAt);
+      const visitDateValue = booking.otherActivityElectricityVisitDate;
+      const visitDate = visitDateValue ? new Date(visitDateValue) : null;
+      const bookingDateTime = Number.isNaN(bookedAt.getTime())
+        ? "—"
+        : `${indiaDateFormatter.format(bookedAt)} ${indiaTimeFormatter.format(bookedAt)}`;
+      const visitDateText = !visitDate || Number.isNaN(visitDate.getTime())
+        ? "—"
+        : indiaDateFormatter.format(visitDate);
+      ensureSpace(chargeCardHeight + 10);
+      doc
+        .roundedRect(margin, cursorY, contentWidth, chargeCardHeight, 6)
+        .fillAndStroke("#fff7ed", "#fed7aa")
+        .font("Helvetica-Bold")
+        .fontSize(8)
+        .fillColor(colors.navy)
+        .text("Other Activities electricity charge", margin + 9, cursorY + 8, {
+          width: contentWidth - 18,
+        })
+        .font("Helvetica")
+        .fontSize(7)
+        .fillColor(colors.text)
+        .text(
+          `${booking.otherActivityElectricityName} · ${booking.otherActivityElectricityUnits} units x Rs ${booking.otherActivityElectricityRatePerUnit || ELECTRICITY_RATE_PER_UNIT}/unit · Rs ${activityElectricityAmount.toFixed(2)}`,
+          margin + 9,
+          cursorY + 24,
+          { width: contentWidth - 18, ellipsis: true },
+        )
+        .text(
+          `Booking: ${bookingDateTime} · Program: ${visitDateText}`,
+          margin + 9,
+          cursorY + 43,
+          { width: contentWidth - 18, ellipsis: true },
+        );
+      cursorY += chargeCardHeight + 10;
+    }
+
+    const summaryRows = isElectricityOnlyBooking
+      ? [["Other Activities electricity", activityElectricityAmount]]
+      : [
+          ["Venue charges", venueChargesTotal],
+          ["Security deposit", securityDepositTotal],
+          ["Electricity", electricityTotal],
+        ];
+    if (hasActivityElectricityCharge && !isElectricityOnlyBooking) {
+      summaryRows.push([
+        "Other Activities electricity",
+        activityElectricityAmount,
+      ]);
+    }
+    const summaryHeight = isElectricityOnlyBooking
+      ? 70
+      : hasActivityElectricityCharge
+        ? 100
+        : 84;
     ensureSpace(summaryHeight);
     doc
       .roundedRect(margin, cursorY, contentWidth, summaryHeight, 6)
       .fillAndStroke("#fff7ed", "#fed7aa");
-    const summaryRows = [
-      ["Venue charges", venueChargesTotal],
-      ["Security deposit", securityDepositTotal],
-      ["Electricity", electricityTotal],
-    ];
     summaryRows.forEach(([label, amount], index) => {
-      const rowY = cursorY + 10 + index * 15;
+      const rowY = cursorY + (isElectricityOnlyBooking ? 10 : 10 + index * 15);
       doc
         .font("Helvetica")
         .fontSize(7)
@@ -1454,7 +1627,12 @@ class TicketService {
           },
         )}`,
         margin + 9,
-        cursorY + 61,
+        cursorY +
+          (isElectricityOnlyBooking
+            ? 42
+            : hasActivityElectricityCharge
+              ? 76
+              : 61),
         { width: contentWidth - 18, align: "right" },
       );
   }
@@ -1482,6 +1660,13 @@ class TicketService {
     const cardW = pageWidth - cardX * 2;
     const contentX = cardX + (isA4 ? 18 : 10);
     const contentW = cardW - (isA4 ? 36 : 20);
+    const hasActivityElectricityCharge =
+      booking.bookingType === "ENTRY_FEE" &&
+      index === 0 &&
+      Number(booking.otherActivityElectricityUnits || 0) > 0;
+    const activityElectricityAmount = hasActivityElectricityCharge
+      ? Number(booking.otherActivityElectricityAmount || 0)
+      : 0;
     const ticketPrice = Number(ticket.type?.price || 0) * quantity;
     const savedBookingAmount = Number(booking.totalAmount);
     const price =
@@ -1489,7 +1674,10 @@ class TicketService {
       total === 1 &&
       Number.isFinite(savedBookingAmount) &&
       savedBookingAmount > 0
-        ? savedBookingAmount
+        ? savedBookingAmount -
+          (booking.bookingType === "ENTRY_FEE"
+            ? Number(booking.otherActivityElectricityAmount || 0)
+            : 0)
         : ticketPrice;
 
     doc
@@ -1509,10 +1697,11 @@ class TicketService {
       .stroke()
       .undash();
 
-    if (fs.existsSync(LOGO_PATH)) {
+    const logoPath = getTicketLogoPath();
+    if (logoPath) {
       const logoWidth = contentW;
       doc.image(
-        LOGO_PATH,
+        logoPath,
         (pageWidth - logoWidth) / 2,
         cardY + (isA4 ? 18 : 10),
         {
@@ -1605,6 +1794,32 @@ class TicketService {
         detailsY + 158,
         contentW,
       );
+    if (hasActivityElectricityCharge) {
+      const bookedAt = new Date(booking.createdAt);
+      const visitDate = booking.otherActivityElectricityVisitDate
+        ? new Date(booking.otherActivityElectricityVisitDate)
+        : null;
+      const bookingDateTime = Number.isNaN(bookedAt.getTime())
+        ? "—"
+        : `${indiaDateFormatter.format(bookedAt)} ${indiaTimeFormatter.format(bookedAt)}`;
+      const visitDateText = !visitDate || Number.isNaN(visitDate.getTime())
+        ? "—"
+        : indiaDateFormatter.format(visitDate);
+      drawField(
+        "Electricity charges",
+        `${booking.otherActivityElectricityName} · ${booking.otherActivityElectricityUnits} units x Rs ${booking.otherActivityElectricityRatePerUnit || ELECTRICITY_RATE_PER_UNIT}/unit · Rs ${activityElectricityAmount.toFixed(2)}`,
+        contentX,
+        detailsY + 190,
+        contentW,
+      );
+      drawField(
+        "Booking date/time · Program date",
+        `${bookingDateTime} · ${visitDateText}`,
+        contentX,
+        detailsY + 215,
+        contentW,
+      );
+      }
     } else {
       drawField(
         "Date of Visit",
@@ -1634,11 +1849,26 @@ class TicketService {
         cardY + 235,
         contentW,
       );
+      if (hasActivityElectricityCharge) {
+        drawField(
+          "Other Activities electricity",
+          `${booking.otherActivityElectricityUnits} units · Rs ${activityElectricityAmount.toFixed(2)} · Program ${indiaDateFormatter.format(new Date(booking.otherActivityElectricityVisitDate))}`,
+          contentX,
+          cardY + 262,
+          contentW,
+        );
+      }
     }
 
-    const qrSize = isA4 ? 190 : 90;
+    const qrSize = isA4
+      ? hasActivityElectricityCharge
+        ? 150
+        : 190
+      : hasActivityElectricityCharge
+        ? 68
+        : 90;
     const qrX = (pageWidth - qrSize) / 2;
-    const qrY = cardY + (isA4 ? 480 : 268);
+    const qrY = cardY + (isA4 ? (hasActivityElectricityCharge ? 535 : 480) : hasActivityElectricityCharge ? 300 : 268);
     doc.rect(qrX - 5, qrY - 5, qrSize + 10, qrSize + 10).fill("#ffffff");
     doc.image(qrImage, qrX, qrY, { width: qrSize, height: qrSize });
 
@@ -1751,8 +1981,9 @@ class TicketService {
     const logoY = cardY + 28;
 
     // Logo is optional; a missing file won't break PDF generation.
-    if (fs.existsSync(LOGO_PATH)) {
-      doc.image(LOGO_PATH, logoX, logoY, {
+    const logoPath = getTicketLogoPath();
+    if (logoPath) {
+      doc.image(logoPath, logoX, logoY, {
         fit: [logoWidth, logoHeight],
         align: "left",
         valign: "center",
