@@ -63,6 +63,7 @@ class ReportService {
         createdAt: true,
         totalAmount: true,
         totalSeats: true,
+        otherActivityElectricityAmount: true,
         place: { select: { id: true, name: true } },
         location: { select: { id: true, name: true } },
       },
@@ -81,7 +82,11 @@ class ReportService {
 
     for (const booking of bookings) {
       const visitors = Number(booking.totalSeats || 0);
-      const revenue = Number(booking.totalAmount || 0);
+      const totalAmount = Number(booking.totalAmount);
+      const revenue =
+        Number.isFinite(totalAmount) && totalAmount > 0
+          ? totalAmount
+          : Number(booking.otherActivityElectricityAmount || 0);
       const paid = revenue > 0 ? visitors : 0;
       const free = revenue === 0 ? visitors : 0;
       const value = { visitorCount: visitors, paidVisitors: paid, freeVisitors: free, revenue };

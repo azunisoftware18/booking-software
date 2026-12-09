@@ -3,7 +3,7 @@
 import React, { useState, useMemo, useEffect, useCallback } from "react";
 
 import BookingTable, {
-  getEntryFeeTicketSummary,
+  getBookingTypeLabel,
 } from "@/components/table/BookingTable";
 import { useBookings } from "@/lib/queries/useBooking";
 import StatCard from "@/components/common/StatCard";
@@ -58,6 +58,13 @@ const getBookingStatus = (booking) => {
 
 const getPaidBookings = (data) =>
   data.filter((booking) => getBookingStatus(booking) === "PAID");
+
+const getBookingRevenueAmount = (booking) => {
+  const totalAmount = Number(booking?.totalAmount);
+  if (Number.isFinite(totalAmount) && totalAmount > 0) return totalAmount;
+
+  return Number(booking?.otherActivityElectricityAmount || 0);
+};
 
 export default function Page() {
   const currentPlace = useSelector((state) => state.place.currentPlace);
@@ -189,19 +196,7 @@ export default function Page() {
   };
 
   const getExportBookingType = (booking) => {
-    const hasElectricity =
-      Number(booking.otherActivityElectricityUnits || 0) > 0;
-    const hasTickets =
-      booking.tickets?.length > 0 || booking.ticketPayload?.length > 0;
-
-    if (booking.bookingType === "ENTRY_FEE") {
-      if (hasElectricity && !hasTickets) return "Electricity Entry Fee";
-      const summary = getEntryFeeTicketSummary(booking, ticketTypes);
-      return hasElectricity ? `${summary} + Electricity` : summary;
-    }
-
-    const bookingType = booking.place?.name || "N/A";
-    return hasElectricity ? `${bookingType} + Electricity` : bookingType;
+    return getBookingTypeLabel(booking, ticketTypes);
   };
 
   const formatDataForExcel = (data) => {
@@ -225,7 +220,7 @@ export default function Page() {
 
       "Total Tickets": booking.totalSeats || 0,
 
-      "Amount (₹)": booking.totalAmount || 0,
+      "Amount (₹)": getBookingRevenueAmount(booking),
 
       "Electricity Units": booking.otherActivityElectricityUnits || 0,
 
@@ -379,8 +374,24 @@ export default function Page() {
       timeZone: "Asia/Kolkata",
     }).format(new Date());
     const totalAmount = reportBookings.reduce(
-      (total, booking) => total + Number(booking.totalAmount || 0),
+      (total, booking) => total + getBookingRevenueAmount(booking),
       0,
+    );
+    const paymentMethodTotals = ["CASH", "UPI", "ONLINE"].reduce(
+      (totals, method) => {
+        totals[method] = reportBookings
+          .filter(
+            (booking) =>
+              String(booking.paymentMethod || "CASH").trim().toUpperCase() ===
+              method,
+          )
+          .reduce(
+            (total, booking) => total + getBookingRevenueAmount(booking),
+            0,
+          );
+        return totals;
+      },
+      {},
     );
 
     writeLine("BOOKING Z REPORT", { align: "center", fontStyle: "bold" });
@@ -389,12 +400,18 @@ export default function Page() {
     writeDivider();
     writeLine(`Bookings: ${reportBookings.length}`, { fontStyle: "bold" });
     writeLine(`Total: INR ${formatAmount(totalAmount)}`, { fontStyle: "bold" });
+    writeLine(
+      `CASH: INR ${formatAmount(paymentMethodTotals.CASH)}`,
+      { fontStyle: "bold" },
+    );
+    writeLine(`UPI: INR ${formatAmount(paymentMethodTotals.UPI)}`);
+    writeLine(`ONLINE: INR ${formatAmount(paymentMethodTotals.ONLINE)}`);
     ["PAID", "PENDING", "FAILED"].forEach((status) => {
       const statusBookings = reportBookings.filter(
         (booking) => getBookingStatus(booking) === status,
       );
       const statusAmount = statusBookings.reduce(
-        (total, booking) => total + Number(booking.totalAmount || 0),
+        (total, booking) => total + getBookingRevenueAmount(booking),
         0,
       );
       writeLine(
@@ -404,10 +421,7 @@ export default function Page() {
     writeDivider();
 
     reportBookings.forEach((booking, index) => {
-      const bookingType =
-        booking.bookingType === "ENTRY_FEE"
-          ? getEntryFeeTicketSummary(booking, ticketTypes)
-          : booking.place?.name || "Booking";
+      const bookingType = getBookingTypeLabel(booking, ticketTypes);
       const bookingDate = booking.slotDateTime || booking.createdAt;
 
       writeLine(`${index + 1}. ${booking.name || "Guest"}`, {
@@ -425,7 +439,7 @@ export default function Page() {
       );
       writeLine(`Phone: ${booking.phone || "N/A"}`);
       writeLine(`Tickets: ${booking.totalSeats || 0}`);
-      writeLine(`Amount: INR ${formatAmount(booking.totalAmount)}`);
+      writeLine(`Amount: INR ${formatAmount(getBookingRevenueAmount(booking))}`);
       writeLine(
         `Status: ${getBookingStatus(booking)} / ${booking.paymentMethod || "N/A"}`,
       );
@@ -807,13 +821,13 @@ export default function Page() {
               )}
             </div>
 
-            {/* <Button
+            <Button
               iconPosition="left"
               icon={Printer}
               text="Thermal Z Report"
               onClick={downloadAndPrintZReport}
               disabled={!bookings?.length}
-            /> */}
+            />
             </div>
           {thermalReportError && (
             <p className="mt-2 text-sm text-red-600" role="alert">

@@ -48,6 +48,31 @@ export const getEntryFeeTicketSummary = (booking, ticketTypes) => {
   );
 };
 
+export const getBookingTypeLabel = (booking, ticketTypes) => {
+  const hasElectricity = Number(booking.otherActivityElectricityUnits || 0) > 0;
+  const electricityLabel = `Electricity Charges${
+    booking.otherActivityElectricityName
+      ? ` (${booking.otherActivityElectricityName})`
+      : ""
+  }`;
+
+  if (booking.bookingType !== "ENTRY_FEE") {
+    const bookingType = booking.place?.name || "N/A";
+    return hasElectricity
+      ? `${bookingType} + ${electricityLabel}`
+      : bookingType;
+  }
+
+  const hasTickets =
+    booking.tickets?.length > 0 || booking.ticketPayload?.length > 0;
+  const ticketSummary = getEntryFeeTicketSummary(booking, ticketTypes);
+
+  if (!hasElectricity) return ticketSummary;
+  return hasTickets
+    ? `${ticketSummary} + ${electricityLabel}`
+    : electricityLabel;
+};
+
 export default function BookingTable({
   data = [],
   allData = [],
@@ -370,9 +395,7 @@ return (
 
                 {/* Booking Type */}
                 <td className="px-4 py-3 text-slate-700 md:px-6 md:py-4">
-                  {booking.bookingType === "ENTRY_FEE"
-                    ? getEntryFeeTicketSummary(booking, bookingTypeOptions)
-                    : booking.place?.name || "N/A"}
+                  {getBookingTypeLabel(booking, bookingTypeOptions)}
                 </td>
 
                 {/* Slot */}

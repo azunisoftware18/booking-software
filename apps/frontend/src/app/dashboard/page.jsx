@@ -11,6 +11,7 @@ import { useTickets } from "@/lib/queries/useTickets";
 import { useBookings } from "@/lib/queries/useBooking";
 import { useSlots } from "@/lib/queries/useSlot";
 import { useTicketTypes } from "@/lib/queries/useTicketType";
+import { hasPermission } from "@/lib/dashboardPermissions";
 
 const REVENUE_STATUSES = new Set(["PAID", "COMPLETED"]);
 const indiaDateFormatter = new Intl.DateTimeFormat("en-US", {
@@ -30,6 +31,13 @@ const getIndiaDateKey = (date) => {
   return `${parts.year}-${parts.month}-${parts.day}`;
 };
 
+const getBookingRevenueAmount = (booking) => {
+  const totalAmount = Number(booking?.totalAmount);
+  if (Number.isFinite(totalAmount) && totalAmount > 0) return totalAmount;
+
+  return Number(booking?.otherActivityElectricityAmount || 0);
+};
+
 export default function Page() {
   // =====================
   // PLACE
@@ -47,21 +55,23 @@ export default function Page() {
   const { data: slots } = useSlots({ placeId, date });
   const currentUser = useSelector((state) => state.auth?.user);
   const isLocationAdmin = currentUser?.role?.roleCode === "LOCATION_ADMIN";
+  const assignedLocationId =
+    currentUser?.locationId || currentUser?.location?.id;
+  const hasAssignedLocation = Boolean(assignedLocationId);
+  const canViewLocationDashboard =
+    isLocationAdmin || hasPermission(currentUser, "DASHBOARD.READ");
   const todayInIndia = getIndiaDateKey(new Date());
   const {
     data: ticketTypes,
     isLoading: isLoadingTicketTypes,
     isError: isTicketTypesError,
-  } = useTicketTypes(undefined, false, isLocationAdmin);
+  } = useTicketTypes(placeId, false, hasAssignedLocation);
 
   const todayEarningsByLocation = useMemo(() => {
     const earnings = new Map();
-    const assignedLocationId =
-      currentUser?.locationId || currentUser?.location?.id;
 
     (bookings || []).forEach((booking) => {
       if (
-        isLocationAdmin &&
         assignedLocationId &&
         String(booking.locationId) !== String(assignedLocationId)
       ) {
@@ -76,7 +86,7 @@ export default function Page() {
       const locationName =
         booking.location?.name ||
         booking.location?.city ||
-        (isLocationAdmin ? "Your location" : "Unassigned location");
+        (hasAssignedLocation ? "Your location" : "Unassigned location");
       const locationEarnings = earnings.get(locationId) || {
         id: locationId,
         name: locationName,
@@ -91,8 +101,9 @@ export default function Page() {
         (REVENUE_STATUSES.has(booking.status) ||
           REVENUE_STATUSES.has(booking.paymentStatus))
       ) {
-        const amount = Number(booking.totalAmount || 0);
+        const amount = getBookingRevenueAmount(booking);
         const paymentMethod = String(booking.paymentMethod || "CASH")
+          .trim()
           .toUpperCase();
         locationEarnings.amount += amount;
         if (Object.hasOwn(locationEarnings.paymentMethods, paymentMethod)) {
@@ -103,7 +114,11 @@ export default function Page() {
       earnings.set(locationId, locationEarnings);
     });
 
-    if (isLocationAdmin && assignedLocationId && earnings.size === 0) {
+    if (
+      canViewLocationDashboard &&
+      assignedLocationId &&
+      earnings.size === 0
+    ) {
       earnings.set(assignedLocationId, {
         id: assignedLocationId,
         name:
@@ -116,7 +131,14 @@ export default function Page() {
     }
 
     return [...earnings.values()].sort((a, b) => a.name.localeCompare(b.name));
-  }, [bookings, currentUser, isLocationAdmin, todayInIndia]);
+  }, [
+    bookings,
+    currentUser,
+    hasAssignedLocation,
+    canViewLocationDashboard,
+    assignedLocationId,
+    todayInIndia,
+  ]);
 
   const todayBookingBreakdown = useMemo(() => {
     const entryFeeCategories = new Map(
@@ -135,12 +157,9 @@ export default function Page() {
     const otherActivityBookingIds = new Set();
     let totalEntryFeeTickets = 0;
     let totalActivityParticipants = 0;
-    const assignedLocationId =
-      currentUser?.locationId || currentUser?.location?.id;
 
     (bookings || []).forEach((booking) => {
       if (
-        isLocationAdmin &&
         assignedLocationId &&
         String(booking.locationId) !== String(assignedLocationId)
       ) {
@@ -219,7 +238,12 @@ export default function Page() {
         }))
         .sort((a, b) => a.name.localeCompare(b.name)),
     };
-  }, [bookings, currentUser, isLocationAdmin, ticketTypes, todayInIndia]);
+  }, [
+    bookings,
+    assignedLocationId,
+    ticketTypes,
+    todayInIndia,
+  ]);
 
   // =====================
   // TOTAL REVENUE
@@ -230,7 +254,7 @@ export default function Page() {
         REVENUE_STATUSES.has(booking.status) ||
         REVENUE_STATUSES.has(booking.paymentStatus)
       ) {
-        return sum + Number(booking.totalAmount || 0);
+        return sum + getBookingRevenueAmount(booking);
       }
       return sum;
     }, 0) || 0;
@@ -327,13 +351,13 @@ export default function Page() {
                 id="today-location-earnings-title"
                 className="truncate text-lg font-bold text-slate-900 sm:text-xl"
               >
-                {isLocationAdmin
+                {hasAssignedLocation
                   ? "Today's Earnings"
                   : "Today's Earnings by Location"}
               </h2>
               <p className="mt-1 text-sm text-slate-500">
                 Paid bookings created today
-                {isLocationAdmin ? " for your assigned location" : ""}
+                {hasAssignedLocation ? " for your assigned location" : ""}
               </p>
             </div>
           </div>
@@ -372,7 +396,7 @@ export default function Page() {
                   </div>
                 </div>
 
-                {isLocationAdmin &&
+                {canViewLocationDashboard &&
                   ["CASH", "ONLINE", "UPI"].map((method) => (
                     <div
                       key={`${location.id}-${method}`}
@@ -410,7 +434,7 @@ export default function Page() {
         )}
       </section>
 
-      {isLocationAdmin && (
+      {canViewLocationDashboard && (
         <>
           <section
             aria-labelledby="today-entry-fee-title"
