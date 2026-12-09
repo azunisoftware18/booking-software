@@ -66,6 +66,130 @@ const getBookingRevenueAmount = (booking) => {
   return Number(booking?.otherActivityElectricityAmount || 0);
 };
 
+const getThermalReportSummary = (bookings, ticketTypes) => {
+  const items = new Map();
+  const paymentTotals = { CASH: 0, UPI: 0, ONLINE: 0 };
+  let totalAmount = 0;
+  let taxAmount = 0;
+  let totalCount = 0;
+
+  const addItem = (name, count, amount) => {
+    const itemName = name || "Other Charges";
+    const item = items.get(itemName) || { name: itemName, count: 0, amount: 0 };
+    item.count += count;
+    item.amount += amount;
+    items.set(itemName, item);
+  };
+
+  bookings.forEach((booking) => {
+    const bookingAmount = getBookingRevenueAmount(booking);
+    const paymentMethod = String(booking.paymentMethod || "CASH")
+      .trim()
+      .toUpperCase();
+    totalAmount += bookingAmount;
+    if (Object.hasOwn(paymentTotals, paymentMethod)) {
+      paymentTotals[paymentMethod] += bookingAmount;
+    }
+
+    let identifiedAmount = 0;
+    let hasItems = false;
+    const tickets = booking.tickets || [];
+    if (tickets.length) {
+      tickets.forEach((ticket) => {
+        const type = ticket.type;
+        const amount = Number(type?.price || 0);
+        const taxPercent = Number(type?.taxPercent || 0);
+        const baseAmount =
+          taxPercent > 0
+            ? amount / (1 + taxPercent / 100)
+            : amount;
+        taxAmount += Math.round((amount - baseAmount) * 100) / 100;
+        addItem(type?.name || "Entry Fee", 1, amount);
+        identifiedAmount += amount;
+        hasItems = true;
+      });
+    } else {
+      (booking.ticketPayload || []).forEach((ticket) => {
+        const type = ticketTypes.find(
+          (ticketType) =>
+            String(ticketType.id || ticketType._id) === String(ticket.typeId),
+        );
+        const count = Number(ticket.quantity || 0);
+        const amount = Number(type?.price || 0) * count;
+        const taxPercent = Number(type?.taxPercent || 0);
+        const baseAmount =
+          taxPercent > 0
+            ? amount / (1 + taxPercent / 100)
+            : amount;
+        taxAmount += Math.round((amount - baseAmount) * 100) / 100;
+        addItem(type?.name || "Entry Fee", count, amount);
+        identifiedAmount += amount;
+        hasItems = true;
+      });
+    }
+
+    (booking.annexureItems || []).forEach((item) => {
+      const amount =
+        Number(item.amount || 0) + Number(item.securityDeposit || 0);
+      addItem(
+        item.place?.name || item.otherProgramType || "Other Activity",
+        Number(item.seatCount || 1),
+        amount,
+      );
+      identifiedAmount += amount;
+      hasItems = true;
+    });
+
+    const electricityAmount = Number(
+      booking.otherActivityElectricityAmount || 0,
+    );
+    if (electricityAmount > 0) {
+      const chargeName = booking.otherActivityElectricityName
+        ? `Electricity Charges (${booking.otherActivityElectricityName})`
+        : "Electricity Charges";
+      addItem(
+        chargeName,
+        Number(booking.otherActivityElectricityUnits || 1),
+        electricityAmount,
+      );
+      identifiedAmount += electricityAmount;
+      hasItems = true;
+    }
+
+    if (!hasItems) {
+      addItem(
+        getBookingTypeLabel(booking, ticketTypes),
+        Number(booking.totalSeats || 1),
+        bookingAmount,
+      );
+      identifiedAmount = bookingAmount;
+    }
+
+    const difference = Math.round((bookingAmount - identifiedAmount) * 100) / 100;
+    if (Math.abs(difference) >= 0.01) {
+      addItem(
+        difference > 0 ? "Other Charges" : "Adjustment",
+        1,
+        difference,
+      );
+    }
+  });
+
+  const rows = [...items.values()].sort((a, b) => a.name.localeCompare(b.name));
+  totalCount = rows.reduce((total, item) => total + item.count, 0);
+  taxAmount = Math.round(taxAmount * 100) / 100;
+  totalAmount = Math.round(totalAmount * 100) / 100;
+
+  return {
+    rows,
+    totalCount,
+    totalAmount,
+    taxAmount,
+    netSalesWithoutTax: Math.round((totalAmount - taxAmount) * 100) / 100,
+    paymentTotals,
+  };
+};
+
 export default function Page() {
   const currentPlace = useSelector((state) => state.place.currentPlace);
 
@@ -87,6 +211,7 @@ export default function Page() {
   const [selectedDownloadStatuses, setSelectedDownloadStatuses] = useState([]);
   const [downloadPeriod, setDownloadPeriod] = useState("day");
   const [thermalReportError, setThermalReportError] = useState("");
+  const [isGeneratingZReport, setIsGeneratingZReport] = useState(false);
 
   const [currentFilteredData, setCurrentFilteredData] = useState([]);
 
@@ -316,179 +441,184 @@ export default function Page() {
       return;
     }
 
-    let zNumber;
+    setIsGeneratingZReport(true);
+
     try {
       const response = await api.post("/booking/z-report-number");
-      zNumber = response?.data?.data?.zNumber;
+      const zNumber = response?.data?.data?.zNumber;
       if (!zNumber) {
         throw new Error("The server did not return a Z-report number.");
       }
+
+      const summary = getThermalReportSummary(reportBookings, ticketTypes);
+      const reportLocation = reportBookings[0]?.location || {};
+      const address = [
+        reportLocation.address,
+        reportLocation.city,
+        reportLocation.state,
+      ]
+        .filter(Boolean)
+        .join(", ");
+      const pdf = new jsPDF({
+        orientation: "portrait",
+        unit: "mm",
+        format: [72, 297],
+      });
+      const pageHeight = 297;
+      const lineHeight = 3.5;
+      let y = 8;
+
+      const ensureSpace = (height) => {
+        if (y + height > pageHeight - 5) {
+          pdf.addPage([72, 297]);
+          y = 8;
+        }
+      };
+      const writeLine = (
+        value,
+        { align = "left", fontStyle = "normal", fontSize = 8 } = {},
+      ) => {
+        pdf.setFont("courier", fontStyle);
+        pdf.setFontSize(fontSize);
+        const lines = pdf.splitTextToSize(String(value ?? ""), 64);
+        const requiredHeight = lines.length * lineHeight;
+        ensureSpace(requiredHeight);
+        pdf.text(lines, align === "center" ? 36 : 4, y, { align });
+        y += requiredHeight;
+      };
+      const writeDivider = () => {
+        ensureSpace(3);
+        pdf.line(4, y, 68, y);
+        y += 3;
+      };
+      const writeItemRow = (name, count, amount, fontStyle = "normal") => {
+        const lines = pdf.splitTextToSize(String(name), 34);
+        const requiredHeight = lines.length * lineHeight;
+        ensureSpace(requiredHeight);
+        pdf.setFont("courier", fontStyle);
+        pdf.setFontSize(7);
+        pdf.text(lines, 4, y);
+        pdf.text(String(count), 48, y, { align: "right" });
+        pdf.text(formatAmount(amount), 68, y, { align: "right" });
+        y += requiredHeight;
+      };
+      const formatAmount = (value) =>
+        new Intl.NumberFormat("en-IN", {
+          minimumFractionDigits: 2,
+          maximumFractionDigits: 2,
+        }).format(Number(value || 0));
+      const reportTime = new Intl.DateTimeFormat("en-IN", {
+        dateStyle: "medium",
+        timeStyle: "short",
+        timeZone: "Asia/Kolkata",
+      }).format(new Date());
+
+      writeLine("GOVT. OF RAJASTHAN", {
+        align: "center",
+        fontStyle: "bold",
+      });
+      writeLine(
+        (reportLocation.name || "RS-C SCIENCE PARK").toUpperCase(),
+        { align: "center", fontStyle: "bold" },
+      );
+      if (reportLocation.contactNumber) {
+        writeLine(`PH: ${reportLocation.contactNumber}`, { align: "center" });
+      }
+      if (address) writeLine(address, { align: "center", fontSize: 7 });
+      writeLine("DAILY REPORT", { align: "center", fontStyle: "bold" });
+      writeLine(`Z NUMBER: ${zNumber}`, {
+        align: "center",
+        fontStyle: "bold",
+      });
+      writeLine(`Generated: ${reportTime}`, { align: "center", fontSize: 7 });
+      writeDivider();
+
+      pdf.setFont("courier", "bold");
+      pdf.setFontSize(7);
+      pdf.text("Item Name", 4, y);
+      pdf.text("Count", 48, y, { align: "right" });
+      pdf.text("Amount", 68, y, { align: "right" });
+      y += lineHeight;
+      writeDivider();
+      summary.rows.forEach((item) =>
+        writeItemRow(item.name, item.count, item.amount),
+      );
+      writeDivider();
+
+      writeLine(`TOTAL ITEMS: ${summary.totalCount}`, { fontStyle: "bold" });
+      writeLine(`NET SALES W/O TAX: ${formatAmount(summary.netSalesWithoutTax)}`);
+      writeLine(`TAX AMOUNT: ${formatAmount(summary.taxAmount)}`);
+      writeLine(`NET SALES AMOUNT: ${formatAmount(summary.totalAmount)}`, {
+        fontStyle: "bold",
+      });
+      writeDivider();
+      writeLine(`CASH SALE: ${formatAmount(summary.paymentTotals.CASH)}`);
+      writeLine(`UPI SALE: ${formatAmount(summary.paymentTotals.UPI)}`);
+      writeLine(`ONLINE SALE: ${formatAmount(summary.paymentTotals.ONLINE)}`);
+      writeLine(
+        `CASH IN DRAWER: ${formatAmount(summary.paymentTotals.CASH)}`,
+        { fontStyle: "bold" },
+      );
+      writeDivider();
+      writeLine(`BOOKINGS: ${reportBookings.length}`);
+      writeLine(`GRAND TOTAL: ${formatAmount(summary.totalAmount)}`, {
+        fontStyle: "bold",
+      });
+
+      const pdfUrl = URL.createObjectURL(pdf.output("blob"));
+      const downloadLink = document.createElement("a");
+      downloadLink.href = pdfUrl;
+      downloadLink.download = `thermal_${zNumber.replace(/[^a-zA-Z0-9-]/g, "")}.pdf`;
+      document.body.appendChild(downloadLink);
+      downloadLink.click();
+      downloadLink.remove();
+
+      const printFrame = document.createElement("iframe");
+      printFrame.title = "Thermal Z report";
+      printFrame.style.position = "fixed";
+      printFrame.style.right = "0";
+      printFrame.style.bottom = "0";
+      printFrame.style.width = "1px";
+      printFrame.style.height = "1px";
+      printFrame.style.opacity = "0";
+      printFrame.style.border = "0";
+
+      const cleanupPrintFrame = () => {
+        printFrame.remove();
+        URL.revokeObjectURL(pdfUrl);
+      };
+
+      printFrame.onload = () => {
+        const printWindow = printFrame.contentWindow;
+        if (!printWindow) {
+          setThermalReportError(
+            "The PDF downloaded, but printing could not start.",
+          );
+          cleanupPrintFrame();
+          return;
+        }
+
+        printWindow.addEventListener("afterprint", cleanupPrintFrame, {
+          once: true,
+        });
+        window.setTimeout(() => {
+          if (!printFrame.isConnected) return;
+          printWindow.focus();
+          printWindow.print();
+          window.setTimeout(cleanupPrintFrame, 60000);
+        }, 500);
+      };
+      printFrame.src = pdfUrl;
+      document.body.appendChild(printFrame);
     } catch (error) {
       setThermalReportError(
         error?.response?.data?.message ||
           error?.message ||
-          "Could not generate the Z-report number.",
+          "Could not generate the thermal Z report.",
       );
-      return;
+    } finally {
+      setIsGeneratingZReport(false);
     }
-
-    const pdf = new jsPDF({
-      orientation: "portrait",
-      unit: "mm",
-      format: [72, 297],
-    });
-    const pageHeight = 297;
-    const lineHeight = 4;
-    let y = 8;
-
-    const writeLine = (value, { align = "left", fontStyle = "normal" } = {}) => {
-      pdf.setFont("courier", fontStyle);
-      pdf.setFontSize(8);
-      const lines = pdf.splitTextToSize(String(value ?? ""), 64);
-      const requiredHeight = lines.length * lineHeight;
-      if (y + requiredHeight > pageHeight - 5) {
-        pdf.addPage([72, 297]);
-        y = 8;
-      }
-      pdf.text(lines, align === "center" ? 36 : 4, y, { align });
-      y += requiredHeight;
-    };
-
-    const writeDivider = () => {
-      if (y + 3 > pageHeight - 5) {
-        pdf.addPage([72, 297]);
-        y = 8;
-      }
-      pdf.line(4, y, 68, y);
-      y += 3;
-    };
-
-    const formatAmount = (value) =>
-      new Intl.NumberFormat("en-IN", {
-        minimumFractionDigits: 2,
-        maximumFractionDigits: 2,
-      }).format(Number(value || 0));
-    const reportTime = new Intl.DateTimeFormat("en-IN", {
-      dateStyle: "medium",
-      timeStyle: "short",
-      timeZone: "Asia/Kolkata",
-    }).format(new Date());
-    const totalAmount = reportBookings.reduce(
-      (total, booking) => total + getBookingRevenueAmount(booking),
-      0,
-    );
-    const paymentMethodTotals = ["CASH", "UPI", "ONLINE"].reduce(
-      (totals, method) => {
-        totals[method] = reportBookings
-          .filter(
-            (booking) =>
-              String(booking.paymentMethod || "CASH").trim().toUpperCase() ===
-              method,
-          )
-          .reduce(
-            (total, booking) => total + getBookingRevenueAmount(booking),
-            0,
-          );
-        return totals;
-      },
-      {},
-    );
-
-    writeLine("BOOKING Z REPORT", { align: "center", fontStyle: "bold" });
-    writeLine(zNumber, { align: "center", fontStyle: "bold" });
-    writeLine(`Generated: ${reportTime}`, { align: "center" });
-    writeDivider();
-    writeLine(`Bookings: ${reportBookings.length}`, { fontStyle: "bold" });
-    writeLine(`Total: INR ${formatAmount(totalAmount)}`, { fontStyle: "bold" });
-    writeLine(
-      `CASH: INR ${formatAmount(paymentMethodTotals.CASH)}`,
-      { fontStyle: "bold" },
-    );
-    writeLine(`UPI: INR ${formatAmount(paymentMethodTotals.UPI)}`);
-    writeLine(`ONLINE: INR ${formatAmount(paymentMethodTotals.ONLINE)}`);
-    ["PAID", "PENDING", "FAILED"].forEach((status) => {
-      const statusBookings = reportBookings.filter(
-        (booking) => getBookingStatus(booking) === status,
-      );
-      const statusAmount = statusBookings.reduce(
-        (total, booking) => total + getBookingRevenueAmount(booking),
-        0,
-      );
-      writeLine(
-        `${status}: ${statusBookings.length} / INR ${formatAmount(statusAmount)}`,
-      );
-    });
-    writeDivider();
-
-    reportBookings.forEach((booking, index) => {
-      const bookingType = getBookingTypeLabel(booking, ticketTypes);
-      const bookingDate = booking.slotDateTime || booking.createdAt;
-
-      writeLine(`${index + 1}. ${booking.name || "Guest"}`, {
-        fontStyle: "bold",
-      });
-      writeLine(`Type: ${bookingType}`);
-      writeLine(
-        `Date: ${
-          bookingDate
-            ? new Date(bookingDate).toLocaleString("en-IN", {
-                timeZone: "Asia/Kolkata",
-              })
-            : "N/A"
-        }`,
-      );
-      writeLine(`Phone: ${booking.phone || "N/A"}`);
-      writeLine(`Tickets: ${booking.totalSeats || 0}`);
-      writeLine(`Amount: INR ${formatAmount(getBookingRevenueAmount(booking))}`);
-      writeLine(
-        `Status: ${getBookingStatus(booking)} / ${booking.paymentMethod || "N/A"}`,
-      );
-      writeDivider();
-    });
-
-    const pdfUrl = URL.createObjectURL(pdf.output("blob"));
-    const downloadLink = document.createElement("a");
-    downloadLink.href = pdfUrl;
-    downloadLink.download = `thermal_${zNumber.replace(/[^a-zA-Z0-9-]/g, "")}.pdf`;
-    document.body.appendChild(downloadLink);
-    downloadLink.click();
-    downloadLink.remove();
-
-    const printFrame = document.createElement("iframe");
-    printFrame.title = "Thermal Z report";
-    printFrame.style.position = "fixed";
-    printFrame.style.right = "0";
-    printFrame.style.bottom = "0";
-    printFrame.style.width = "1px";
-    printFrame.style.height = "1px";
-    printFrame.style.opacity = "0";
-    printFrame.style.border = "0";
-
-    const cleanupPrintFrame = () => {
-      printFrame.remove();
-      URL.revokeObjectURL(pdfUrl);
-    };
-
-    printFrame.onload = () => {
-      const printWindow = printFrame.contentWindow;
-      if (!printWindow) {
-        setThermalReportError("The PDF downloaded, but printing could not start.");
-        cleanupPrintFrame();
-        return;
-      }
-
-      printWindow.addEventListener("afterprint", cleanupPrintFrame, {
-        once: true,
-      });
-      window.setTimeout(() => {
-        if (!printFrame.isConnected) return;
-        printWindow.focus();
-        printWindow.print();
-        window.setTimeout(cleanupPrintFrame, 60000);
-      }, 500);
-    };
-    printFrame.src = pdfUrl;
-    document.body.appendChild(printFrame);
   };
 
   const toggleDownloadStatus = (status) => {
@@ -824,9 +954,9 @@ export default function Page() {
             <Button
               iconPosition="left"
               icon={Printer}
-              text="Thermal Z Report"
+              text={isGeneratingZReport ? "Generating Z Report..." : "Thermal Z Report"}
               onClick={downloadAndPrintZReport}
-              disabled={!bookings?.length}
+              disabled={!bookings?.length || isGeneratingZReport}
             />
             </div>
           {thermalReportError && (
