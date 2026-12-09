@@ -159,12 +159,22 @@ function SuccessContent() {
   const annexureDates = (booking?.annexureItems || [])
     .map((item) => new Date(item.slotDateTime))
     .sort((first, second) => first - second);
-  const visitDateTime = booking?.slotDateTime
+  const isEntryFeeBooking = booking?.bookingType === "ENTRY_FEE";
+  const hasEntryFeeTicket =
+    isEntryFeeBooking ||
+    (booking?.bookingType === "ANNEXURE" && booking?.tickets?.length > 0);
+  const visitDateTime = booking?.slotDateTime && !isEntryFeeBooking
     ? new Date(booking.slotDateTime)
     : booking?.createdAt
       ? new Date(booking.createdAt)
       : null;
-  const visitTimeZone = booking?.slotDateTime ? "UTC" : "Asia/Kolkata";
+  const visitTimeDateTime =
+    hasEntryFeeTicket && booking?.createdAt
+      ? new Date(booking.createdAt)
+      : visitDateTime;
+  const visitTimeZone = hasEntryFeeTicket || !booking?.slotDateTime
+    ? "Asia/Kolkata"
+    : "UTC";
   const formatVisitDate = (date) =>
     date.toLocaleDateString("en-IN", {
       weekday: "long",
@@ -190,8 +200,8 @@ function SuccessContent() {
       : "-";
 
   const formattedTime =
-    visitDateTime && !Number.isNaN(visitDateTime.getTime())
-      ? visitDateTime.toLocaleTimeString("en-IN", {
+    visitTimeDateTime && !Number.isNaN(visitTimeDateTime.getTime())
+      ? visitTimeDateTime.toLocaleTimeString("en-IN", {
           hour: "numeric",
           minute: "2-digit",
           hour12: true,

@@ -114,10 +114,33 @@ class TicketService {
       booking.bookingType === "ENTRY_FEE" || isCombinedAnnexureBooking;
     const thermalPageWidth = (80 * 72) / 25.4;
     const thermalPageSize = [thermalPageWidth, 430];
-    const thermalReceiptPageSize = [
-      thermalPageWidth,
-      (297 * 72) / 25.4,
-    ];
+    const hasAnnexureReceipt =
+      booking.bookingType === "ANNEXURE" || isElectricityOnlyBooking;
+    let activityQrImage = null;
+    if (hasAnnexureReceipt && booking.activityQrCode) {
+      activityQrImage = await QRCode.toDataURL(booking.activityQrCode, {
+        width: 400,
+        margin: 1,
+      });
+    }
+
+    let thermalReceiptPageSize = thermalPageSize;
+    if (format !== "a4" && hasAnnexureReceipt) {
+      const measureDoc = new PDFDocument({
+        margin: 0,
+        size: [thermalPageWidth, 10000],
+      });
+      measureDoc.on("data", () => {});
+      const receiptHeight = TicketService._drawThermalAnnexureReceipt(
+        measureDoc,
+        booking,
+        activityQrImage,
+        [thermalPageWidth, 10000],
+      );
+      measureDoc.end();
+      thermalReceiptPageSize = [thermalPageWidth, receiptHeight];
+    }
+
     const initialPageSize =
       format === "a4"
         ? "A4"
@@ -135,12 +158,6 @@ class TicketService {
       (booking.bookingType === "ANNEXURE" && !isCombinedAnnexureBooking) ||
       isElectricityOnlyBooking
     ) {
-      const activityQrImage = booking.activityQrCode
-        ? await QRCode.toDataURL(booking.activityQrCode, {
-            width: 400,
-            margin: 1,
-          })
-        : null;
       if (format === "a4") {
         TicketService._drawAnnexureReceipt(doc, booking, activityQrImage);
       } else {
@@ -156,12 +173,6 @@ class TicketService {
     }
 
     if (isCombinedAnnexureBooking) {
-      const activityQrImage = booking.activityQrCode
-        ? await QRCode.toDataURL(booking.activityQrCode, {
-            width: 400,
-            margin: 1,
-          })
-        : null;
       if (format === "a4") {
         TicketService._drawAnnexureReceipt(doc, booking, activityQrImage);
       } else {
@@ -172,7 +183,10 @@ class TicketService {
           thermalReceiptPageSize,
         );
       }
-      doc.addPage({ size: format === "a4" ? "A4" : thermalPageSize });
+      doc.addPage({
+        size: format === "a4" ? "A4" : thermalPageSize,
+        margin: 0,
+      });
     }
 
     const isGroupBooking = !isEntryFeeBooking && booking.tickets.length > 1;
@@ -214,17 +228,23 @@ class TicketService {
       gray: "#8a8a8a",
     };
 
-    const hasScheduledSlot = Boolean(booking.slotDateTime);
+    const isEntryFeeVisit = isEntryFeeBooking;
+    const hasScheduledSlot =
+      Boolean(booking.slotDateTime) && !isEntryFeeVisit;
     const slot = new Date(booking.slotDateTime || booking.createdAt);
+    const visitTime = isEntryFeeVisit
+      ? new Date(booking.createdAt)
+      : slot;
+    const dateTimeZone = booking.slotDateTime ? "UTC" : "Asia/Kolkata";
     const displayTimeZone = hasScheduledSlot ? "UTC" : "Asia/Kolkata";
     const formattedDate = slot.toLocaleDateString("en-IN", {
       weekday: "long",
       day: "2-digit",
       month: "long",
       year: "numeric",
-      timeZone: displayTimeZone,
+      timeZone: dateTimeZone,
     });
-    const formattedTime = slot.toLocaleTimeString("en-IN", {
+    const formattedTime = visitTime.toLocaleTimeString("en-IN", {
       hour: "numeric",
       minute: "2-digit",
       hour12: true,
@@ -263,7 +283,10 @@ class TicketService {
     if (isEntryFeeBooking) {
       for (let i = 0; i < ticketsToPrint.length; i++) {
         if (i > 0) {
-          doc.addPage({ size: format === "a4" ? "A4" : thermalPageSize });
+          doc.addPage({
+            size: format === "a4" ? "A4" : thermalPageSize,
+            margin: 0,
+          });
         }
 
         TicketService._drawEntryFeeTicket(doc, {
@@ -1270,7 +1293,7 @@ class TicketService {
     const normalizeValue = (value) => String(value ?? "").trim() || "—";
     const measureField = (value, width = contentWidth) => {
       doc.font("Helvetica-Bold").fontSize(8);
-      return 8 + doc.heightOfString(normalizeValue(value), { width }) + 3;
+      return 7 + doc.heightOfString(normalizeValue(value), { width }) + 1;
     };
     const drawField = (label, value, x, y, width = contentWidth) => {
       const normalizedValue = normalizeValue(value);
@@ -1283,7 +1306,7 @@ class TicketService {
         .font("Helvetica-Bold")
         .fontSize(8)
         .fillColor(colors.text)
-        .text(normalizedValue, x, y + 8, { width, lineGap: 1 });
+        .text(normalizedValue, x, y + 7, { width });
       return measureField(normalizedValue, width);
     };
     const drawHeader = () => {
@@ -1323,7 +1346,7 @@ class TicketService {
       cursorY = headerY + locationHeight + 10;
     };
     const startNextPage = () => {
-      doc.addPage({ size: pageSize });
+      doc.addPage({ size: pageSize, margin: 0 });
       cursorY = 12;
       drawHeader();
     };
@@ -1364,19 +1387,19 @@ class TicketService {
       ],
     ];
     const bookingDetailsHeight =
-      24 +
+      20 +
       bookingFields.reduce(
         (height, [, value]) => height + measureField(value, contentWidth - 18),
         0,
       ) +
       (activityQrImage ? 88 : 0) +
-      10;
-    ensureSpace(bookingDetailsHeight + 12);
+      6;
+    ensureSpace(bookingDetailsHeight + 8);
 
     doc
       .roundedRect(margin, cursorY, contentWidth, bookingDetailsHeight, 6)
       .fillAndStroke(colors.background, colors.border);
-    let fieldY = cursorY + 10;
+    let fieldY = cursorY + 8;
     doc
       .font("Helvetica-Bold")
       .fontSize(9)
@@ -1384,7 +1407,7 @@ class TicketService {
       .text("Booking and payment details", margin + 9, fieldY, {
         width: contentWidth - 18,
       });
-    fieldY += 18;
+    fieldY += 15;
     for (const [label, value] of bookingFields) {
       fieldY += drawField(label, value, margin + 9, fieldY, contentWidth - 18);
     }
@@ -1404,7 +1427,7 @@ class TicketService {
           align: "center",
         });
     }
-    cursorY += bookingDetailsHeight + 12;
+    cursorY += bookingDetailsHeight + 8;
 
     doc
       .font("Helvetica-Bold")
@@ -1495,7 +1518,7 @@ class TicketService {
         (height, [, value]) => height + measureField(value, contentWidth - 18),
         0,
       );
-      const cardHeight = 24 + detailHeight + 74;
+      const cardHeight = 24 + detailHeight + 50;
       ensureSpace(cardHeight + 10);
 
       doc
@@ -1536,9 +1559,9 @@ class TicketService {
           itemY,
           { width: contentWidth - 18, align: "right" },
         );
-        itemY += 14;
+        itemY += 11;
       });
-      cursorY += cardHeight + 10;
+      cursorY += cardHeight + 6;
 
       venueChargesTotal += venueCharges;
       securityDepositTotal += securityDeposit;
@@ -1551,7 +1574,7 @@ class TicketService {
       booking.otherActivityElectricityAmount || 0,
     );
     if (hasActivityElectricityCharge) {
-      const chargeCardHeight = 66;
+      const chargeCardHeight = 54;
       const bookedAt = new Date(booking.createdAt);
       const visitDateValue = booking.otherActivityElectricityVisitDate;
       const visitDate = visitDateValue ? new Date(visitDateValue) : null;
@@ -1568,7 +1591,7 @@ class TicketService {
         .font("Helvetica-Bold")
         .fontSize(8)
         .fillColor(colors.navy)
-        .text("Other Activities electricity charge", margin + 9, cursorY + 8, {
+        .text("Other Activities electricity charge", margin + 9, cursorY + 7, {
           width: contentWidth - 18,
         })
         .font("Helvetica")
@@ -1577,16 +1600,16 @@ class TicketService {
         .text(
           `${booking.otherActivityElectricityName} · ${booking.otherActivityElectricityUnits} units x Rs ${booking.otherActivityElectricityRatePerUnit || ELECTRICITY_RATE_PER_UNIT}/unit · Rs ${activityElectricityAmount.toFixed(2)}`,
           margin + 9,
-          cursorY + 24,
+          cursorY + 19,
           { width: contentWidth - 18, ellipsis: true },
         )
         .text(
           `Booking: ${bookingDateTime} · Program: ${visitDateText}`,
           margin + 9,
-          cursorY + 43,
+          cursorY + 33,
           { width: contentWidth - 18, ellipsis: true },
         );
-      cursorY += chargeCardHeight + 10;
+      cursorY += chargeCardHeight + 6;
     }
 
     const summaryRows = isElectricityOnlyBooking
@@ -1603,16 +1626,16 @@ class TicketService {
       ]);
     }
     const summaryHeight = isElectricityOnlyBooking
-      ? 70
+      ? 58
       : hasActivityElectricityCharge
-        ? 100
-        : 84;
+        ? 82
+        : 70;
     ensureSpace(summaryHeight);
     doc
       .roundedRect(margin, cursorY, contentWidth, summaryHeight, 6)
       .fillAndStroke("#fff7ed", "#fed7aa");
     summaryRows.forEach(([label, amount], index) => {
-      const rowY = cursorY + (isElectricityOnlyBooking ? 10 : 10 + index * 15);
+      const rowY = cursorY + (isElectricityOnlyBooking ? 8 : 8 + index * 11);
       doc
         .font("Helvetica")
         .fontSize(7)
@@ -1638,12 +1661,13 @@ class TicketService {
         margin + 9,
         cursorY +
           (isElectricityOnlyBooking
-            ? 42
+            ? 35
             : hasActivityElectricityCharge
-              ? 76
-              : 61),
+              ? 62
+              : 51),
         { width: contentWidth - 18, align: "right" },
       );
+    return Math.ceil(cursorY + summaryHeight + margin + 12);
   }
 
   static _drawEntryFeeTicket(
@@ -1768,7 +1792,7 @@ class TicketService {
         .font("Helvetica-Bold")
         .fontSize(isA4 ? 14 : 9)
         .fillColor(colors.royalBlue)
-        .text(String(value ?? "-"), x, y + (isA4 ? 14 : 10), {
+        .text(String(value ?? "-"), x, y + (isA4 ? 14 : 8), {
           width,
           height: isA4 ? 26 : 18,
         });
@@ -1841,21 +1865,21 @@ class TicketService {
         "Visiting Time",
         formattedTime,
         contentX,
-        cardY + 175,
+        cardY + 168,
         contentW,
       );
       drawField(
         "Ticket Type",
         `${ticket.type?.name || "Entry Fee"} x ${quantity}`,
         contentX,
-        cardY + 205,
+        cardY + 191,
         contentW,
       );
       drawField(
         "Entry Fee",
         `Rs ${price.toFixed(2)}`,
         contentX,
-        cardY + 235,
+        cardY + 214,
         contentW,
       );
       if (hasActivityElectricityCharge) {
