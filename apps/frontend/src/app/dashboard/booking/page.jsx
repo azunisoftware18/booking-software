@@ -321,6 +321,25 @@ export default function Page() {
   };
 
   const getExportBookingType = (booking) => {
+    if (booking.bookingType === "ENTRY_FEE") {
+      const hasElectricity =
+        Number(booking.otherActivityElectricityUnits || 0) > 0;
+      const hasTickets =
+        booking.tickets?.length > 0 || booking.ticketPayload?.length > 0;
+
+      if (hasElectricity && !hasTickets) {
+        return getBookingTypeLabel(booking, ticketTypes);
+      }
+      if (hasElectricity) {
+        const electricityName = booking.otherActivityElectricityName
+          ? ` (${booking.otherActivityElectricityName})`
+          : "";
+        return `Entry Fee + Electricity Charges${electricityName}`;
+      }
+
+      return "Entry Fee";
+    }
+
     return getBookingTypeLabel(booking, ticketTypes);
   };
 
