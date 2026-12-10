@@ -19,7 +19,12 @@ import {
 import DateSelector from "./bookingParts/DateSelector";
 import TicketCounter from "./bookingParts/TicketCounter";
 import VisitorForm from "./bookingParts/VisitorForm";
-import { ANNEXURE_OPTIONS,   ELECTRICITY_RATE_PER_UNIT } from "@/lib/placeAnnexures";
+import {
+  ANNEXURE_OPTIONS,
+  ELECTRICITY_CHARGE_BY_OPTION,
+  ELECTRICITY_RATE_PER_UNIT,
+  SECURITY_DEPOSIT_BY_OPTION,
+} from "@/lib/placeAnnexures";
 import {
   ArrowRight,
   CalendarDays,
@@ -102,26 +107,6 @@ function getEntryFeePriceBreakdown(entryFee) {
     taxPercent,
   };
 }
-
-const SECURITY_DEPOSIT_BY_OPTION = {
-  A1: 10000,
-  A2: 2500,
-  A3: 4000,
-  A4: 3000,
-  A5: 4000,
-  A6: 5500,
-  A7: 12000,
-};
-
-const ELECTRICITY_CHARGE_BY_OPTION = {
-  A1: { 4: 1500, 8: 3000 },
-  A2: { 4: 500, 8: 1000 },
-  A3: { 4: 200, 8: 400 },
-  A4: { 4: 200, 8: 400 },
-  A5: { 4: 100, 8: 200 },
-  A6: { 4: 1000, 8: 2000 },
-  A7: { 4: 1500, 8: 3000 },
-};
 
 const mapStaticAnnexurePlaces = (options, annexure, places = []) =>
   options.map((option) => {

@@ -87,6 +87,7 @@ function SuccessContent() {
   const receiptToken = searchParams.get("receiptToken");
 
   const { data: booking, isLoading } = useBookingById(bookingId, receiptToken);
+  const placeId = booking?.placeId || booking?.place?.id;
 
   const handleDownload = () => {
     const baseUrl = api.defaults.baseURL || "http://localhost:8000/api";
@@ -491,8 +492,9 @@ function SuccessContent() {
           </button>
 
           <button
-            onClick={() => router.push("/")}
-            className="w-full inline-flex items-center justify-center gap-1.5 text-[11px] sm:text-xs font-bold font-serif tracking-[2px] text-royal-blue/60 hover:text-royal-blue uppercase transition-colors py-1 group cursor-pointer"
+            onClick={() => router.push(`/book-tickets/${placeId}`)}
+            disabled={!placeId}
+            className="w-full inline-flex items-center justify-center gap-1.5 text-[11px] sm:text-xs font-bold font-serif tracking-[2px] text-royal-blue/60 hover:text-royal-blue uppercase transition-colors py-1 group cursor-pointer disabled:cursor-not-allowed disabled:opacity-50"
           >
             Back To Home Gateway
             <span className="group-hover:translate-x-1 transition-transform duration-300 text-sm">

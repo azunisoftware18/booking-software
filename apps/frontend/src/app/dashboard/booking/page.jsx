@@ -17,6 +17,11 @@ import Button from "@/components/ui/Button";
 import Link from "next/link";
 import AnnexureRefundModal from "@/components/modals/AnnexureRefundModal";
 import api from "@/lib/api";
+import {
+  getBookingElectricityAmount,
+  getVenueElectricityChargeItems,
+  getVenueBookingItems,
+} from "@/lib/venueBookingAmounts";
 
 const getBookingPeriodRange = (period, date = new Date()) => {
   const start = new Date(date.getFullYear(), date.getMonth(), date.getDate());
@@ -66,6 +71,18 @@ const getBookingRevenueAmount = (booking) => {
   return Number(booking?.otherActivityElectricityAmount || 0);
 };
 
+const getThermalEntryFeeName = (name) => {
+  const normalizedName = String(name || "").trim().toLowerCase();
+
+  if (normalizedName.includes("group") && normalizedName.includes("student")) {
+    return "Entry (Group of Student)";
+  }
+  if (normalizedName.includes("student")) return "Entry (Student)";
+  if (normalizedName.includes("person")) return "Entry (Person)";
+
+  return name || "Entry Fee";
+};
+
 const getThermalReportSummary = (bookings, ticketTypes) => {
   const items = new Map();
   const paymentTotals = { CASH: 0, UPI: 0, ONLINE: 0 };
@@ -104,7 +121,7 @@ const getThermalReportSummary = (bookings, ticketTypes) => {
             ? amount / (1 + taxPercent / 100)
             : amount;
         taxAmount += Math.round((amount - baseAmount) * 100) / 100;
-        addItem(type?.name || "Entry Fee", 1, amount);
+        addItem(getThermalEntryFeeName(type?.name), 1, amount);
         identifiedAmount += amount;
         hasItems = true;
       });
@@ -122,17 +139,52 @@ const getThermalReportSummary = (bookings, ticketTypes) => {
             ? amount / (1 + taxPercent / 100)
             : amount;
         taxAmount += Math.round((amount - baseAmount) * 100) / 100;
-        addItem(type?.name || "Entry Fee", count, amount);
+        addItem(getThermalEntryFeeName(type?.name), count, amount);
         identifiedAmount += amount;
         hasItems = true;
       });
     }
 
     (booking.annexureItems || []).forEach((item) => {
+      const itemName =
+        item.place?.name || item.otherProgramType || "Other Activity";
       const amount =
         Number(item.amount || 0) + Number(item.securityDeposit || 0);
+
+      const persons = Number(item.persons || 0);
+      const students = Number(item.students || 0);
+      if (persons > 0 || students > 0) {
+        const personRateAmount =
+          persons * Number(item.place?.ratePerPerson || 0);
+        const studentRateAmount =
+          students * Number(item.place?.ratePerStudent || 0);
+        const rateTotal = personRateAmount + studentRateAmount;
+        const personShare =
+          rateTotal > 0
+            ? personRateAmount / rateTotal
+            : persons / (persons + students);
+        const personAmount =
+          students > 0
+            ? Math.round(amount * personShare * 100) / 100
+            : amount;
+        const studentAmount =
+          persons > 0
+            ? Math.round((amount - personAmount) * 100) / 100
+            : amount;
+
+        if (persons > 0) {
+          addItem(`${itemName} (Person)`, persons, personAmount);
+        }
+        if (students > 0) {
+          addItem(`${itemName} (Student)`, students, studentAmount);
+        }
+        identifiedAmount += amount;
+        hasItems = true;
+        return;
+      }
+
       addItem(
-        item.place?.name || item.otherProgramType || "Other Activity",
+        itemName,
         Number(item.seatCount || 1),
         amount,
       );
@@ -140,18 +192,24 @@ const getThermalReportSummary = (bookings, ticketTypes) => {
       hasItems = true;
     });
 
+    const venueElectricityItems = getVenueElectricityChargeItems(booking);
+    venueElectricityItems.forEach((item) => {
+      addItem(
+        `${item.name} Electricity Charges`,
+        item.count,
+        item.amount,
+      );
+      identifiedAmount += item.amount;
+    });
+    if (venueElectricityItems.length) {
+      hasItems = true;
+    }
+
     const electricityAmount = Number(
       booking.otherActivityElectricityAmount || 0,
     );
     if (electricityAmount > 0) {
-      const chargeName = booking.otherActivityElectricityName
-        ? `Electricity Charges (${booking.otherActivityElectricityName})`
-        : "Electricity Charges";
-      addItem(
-        chargeName,
-        Number(booking.otherActivityElectricityUnits || 1),
-        electricityAmount,
-      );
+      addItem("Electricity Charges", 1, electricityAmount);
       identifiedAmount += electricityAmount;
       hasItems = true;
     }
@@ -208,8 +266,11 @@ export default function Page() {
   const [showDownloadOptions, setShowDownloadOptions] = useState(false);
   const [showStatusDownloadOptions, setShowStatusDownloadOptions] =
     useState(false);
+  const [showThermalReportOptions, setShowThermalReportOptions] =
+    useState(false);
   const [selectedDownloadStatuses, setSelectedDownloadStatuses] = useState([]);
   const [downloadPeriod, setDownloadPeriod] = useState("day");
+  const [thermalReportPeriod, setThermalReportPeriod] = useState("day");
   const [thermalReportError, setThermalReportError] = useState("");
   const [isGeneratingZReport, setIsGeneratingZReport] = useState(false);
 
@@ -344,44 +405,44 @@ export default function Page() {
   };
 
   const formatDataForExcel = (data) => {
-    return data.map((booking, index) => ({
-      "Sr. No": index + 1,
+    return data.map((booking, index) => {
+      const venueItems = getVenueBookingItems(booking);
+      const venueNames = [
+        ...new Set(venueItems.map((item) => item.name)),
+      ].join(", ");
+      const venueAmount = venueItems.reduce(
+        (total, item) => total + item.amount,
+        0,
+      );
 
-      "Customer Name": booking.name || "N/A",
-
-      Phone: booking.phone || "N/A",
-
-      "Person Type": getPersonTypeSummary(booking),
-
-      "Booking Type": getExportBookingType(booking),
-
-      Date:
-        booking.slotDateTime?.split("T")[0] ||
-        booking.otherActivityElectricityVisitDate?.split("T")[0] ||
-        "N/A",
-
-      Time: booking.slotDateTime?.split("T")[1]?.slice(0, 5) || "N/A",
-
-      "Total Tickets": booking.totalSeats || 0,
-
-      "Amount (₹)": getBookingRevenueAmount(booking),
-
-      "Electricity Units": booking.otherActivityElectricityUnits || 0,
-
-      "Electricity Amount (₹)": booking.otherActivityElectricityAmount || 0,
-
-      "Transaction ID": booking.txnId || "N/A",
-
-      "Payment ID": booking.paymentId || "N/A",
-
-      Status: getBookingStatus(booking),
-
-      "Payment Method": booking.paymentMethod || "CASH",
-
-      "Created Date": booking.createdAt
-        ? new Date(booking.createdAt).toLocaleDateString("en-IN")
-        : "N/A",
-    }));
+      return {
+        "Sr. No": index + 1,
+        "Customer Name": booking.name || "N/A",
+        Phone: booking.phone || "N/A",
+        "Person Type": getPersonTypeSummary(booking),
+        "Booking Type": getExportBookingType(booking),
+        "Venue(s)": venueNames || "N/A",
+        "Venue Amount (₹)": venueItems.length
+          ? Math.round(venueAmount * 100) / 100
+          : "",
+        Date:
+          booking.slotDateTime?.split("T")[0] ||
+          booking.otherActivityElectricityVisitDate?.split("T")[0] ||
+          "N/A",
+        Time: booking.slotDateTime?.split("T")[1]?.slice(0, 5) || "N/A",
+        "Total Tickets": booking.totalSeats || 0,
+        "Amount (₹)": getBookingRevenueAmount(booking),
+        "Electricity Units": booking.otherActivityElectricityUnits || 0,
+        "Electricity Amount (₹)": getBookingElectricityAmount(booking),
+        "Transaction ID": booking.txnId || "N/A",
+        "Payment ID": booking.paymentId || "N/A",
+        Status: getBookingStatus(booking),
+        "Payment Method": booking.paymentMethod || "CASH",
+        "Created Date": booking.createdAt
+          ? new Date(booking.createdAt).toLocaleDateString("en-IN")
+          : "N/A",
+      };
+    });
   };
 
   // =========================================================
@@ -447,16 +508,25 @@ export default function Page() {
 
   const downloadAndPrintZReport = async () => {
     setThermalReportError("");
+    setShowThermalReportOptions(false);
 
     const statuses = selectedDownloadStatuses.length
       ? selectedDownloadStatuses
       : ["PAID"];
-    const reportBookings = exportBaseData.filter((booking) =>
-      statuses.includes(getBookingStatus(booking)),
-    );
+    const { start, end } = getBookingPeriodRange(thermalReportPeriod);
+    const reportBookings = exportBaseData.filter((booking) => {
+      const createdAt = new Date(booking.createdAt);
+      return (
+        statuses.includes(getBookingStatus(booking)) &&
+        createdAt >= start &&
+        createdAt < end
+      );
+    });
 
     if (!reportBookings.length) {
-      setThermalReportError("No bookings match the current filters and status.");
+      setThermalReportError(
+        "No bookings match the selected report period, filters, and status.",
+      );
       return;
     }
 
@@ -470,6 +540,23 @@ export default function Page() {
       }
 
       const summary = getThermalReportSummary(reportBookings, ticketTypes);
+      const reportAsOf = new Date();
+      const paidBookingsToDate = getPaidBookings(bookings || []).filter(
+        (booking) => {
+          const createdAt = new Date(booking.createdAt);
+          return (
+            !Number.isNaN(createdAt.getTime()) && createdAt <= reportAsOf
+          );
+        },
+      );
+      const grandTotalToDate = paidBookingsToDate.reduce(
+        (total, booking) => total + getBookingRevenueAmount(booking),
+        0,
+      );
+      const cashInDrawer =
+        summary.paymentTotals.CASH +
+        summary.paymentTotals.UPI +
+        summary.paymentTotals.ONLINE;
       const reportLocation = reportBookings[0]?.location || {};
       const address = [
         reportLocation.address,
@@ -495,7 +582,7 @@ export default function Page() {
       };
       const writeLine = (
         value,
-        { align = "left", fontStyle = "normal", fontSize = 8 } = {},
+        { align = "left", fontStyle = "bold", fontSize = 8 } = {},
       ) => {
         pdf.setFont("courier", fontStyle);
         pdf.setFontSize(fontSize);
@@ -510,7 +597,7 @@ export default function Page() {
         pdf.line(4, y, 68, y);
         y += 3;
       };
-      const writeItemRow = (name, count, amount, fontStyle = "normal") => {
+      const writeItemRow = (name, count, amount, fontStyle = "bold") => {
         const lines = pdf.splitTextToSize(String(name), 34);
         const requiredHeight = lines.length * lineHeight;
         ensureSpace(requiredHeight);
@@ -544,7 +631,15 @@ export default function Page() {
         writeLine(`PH: ${reportLocation.contactNumber}`, { align: "center" });
       }
       if (address) writeLine(address, { align: "center", fontSize: 7 });
-      writeLine("DAILY REPORT", { align: "center", fontStyle: "bold" });
+      const reportPeriodLabel = {
+        day: "DAILY",
+        month: "MONTHLY",
+        year: "YEARLY",
+      }[thermalReportPeriod];
+      writeLine(`${reportPeriodLabel} REPORT`, {
+        align: "center",
+        fontStyle: "bold",
+      });
       writeLine(`Z NUMBER: ${zNumber}`, {
         align: "center",
         fontStyle: "bold",
@@ -575,19 +670,19 @@ export default function Page() {
       writeLine(`UPI SALE: ${formatAmount(summary.paymentTotals.UPI)}`);
       writeLine(`ONLINE SALE: ${formatAmount(summary.paymentTotals.ONLINE)}`);
       writeLine(
-        `CASH IN DRAWER: ${formatAmount(summary.paymentTotals.CASH)}`,
+        `TOTAL AMOUNT: ${formatAmount(cashInDrawer)}`,
         { fontStyle: "bold" },
       );
       writeDivider();
-      writeLine(`BOOKINGS: ${reportBookings.length}`);
-      writeLine(`GRAND TOTAL: ${formatAmount(summary.totalAmount)}`, {
+      writeLine(`BOOKINGS (TO DATE): ${paidBookingsToDate.length}`);
+      writeLine(`GRAND TOTAL (TO DATE): ${formatAmount(grandTotalToDate)}`, {
         fontStyle: "bold",
       });
 
       const pdfUrl = URL.createObjectURL(pdf.output("blob"));
       const downloadLink = document.createElement("a");
       downloadLink.href = pdfUrl;
-      downloadLink.download = `thermal_${zNumber.replace(/[^a-zA-Z0-9-]/g, "")}.pdf`;
+      downloadLink.download = `thermal_${thermalReportPeriod}_${zNumber.replace(/[^a-zA-Z0-9-]/g, "")}.pdf`;
       document.body.appendChild(downloadLink);
       downloadLink.click();
       downloadLink.remove();
@@ -665,6 +760,8 @@ export default function Page() {
       { wch: 15 }, // Phone
       { wch: 20 }, // Person Type
       { wch: 20 }, // Booking Type
+      { wch: 32 }, // Venue(s)
+      { wch: 18 }, // Venue Amount
       { wch: 12 }, // Date
       { wch: 10 }, // Time
       { wch: 15 }, // Total Tickets
@@ -970,13 +1067,72 @@ export default function Page() {
               )}
             </div>
 
-            <Button
-              iconPosition="left"
-              icon={Printer}
-              text={isGeneratingZReport ? "Generating Z Report..." : "Thermal Z Report"}
-              onClick={downloadAndPrintZReport}
-              disabled={!bookings?.length || isGeneratingZReport}
-            />
+            <div className="relative">
+              <Button
+                iconPosition="left"
+                icon={Printer}
+                text={isGeneratingZReport ? "Generating Z Report..." : "Thermal Z Report"}
+                onClick={() => {
+                  setShowDownloadOptions(false);
+                  setShowStatusDownloadOptions(false);
+                  setShowThermalReportOptions((previous) => !previous);
+                }}
+                disabled={!bookings?.length || isGeneratingZReport}
+              />
+
+              {showThermalReportOptions && (
+                <div className="absolute right-0 top-full z-50 mt-2 w-72 rounded-lg border border-slate-200 bg-white shadow-xl">
+                  <div className="border-b border-slate-100 p-3">
+                    <h3 className="text-sm font-semibold text-slate-900">
+                      Thermal Z Report Options
+                    </h3>
+                    <p className="mt-1 text-xs text-slate-500">
+                      Select the report period to download and print
+                    </p>
+                  </div>
+
+                  <div className="p-3">
+                    <label
+                      htmlFor="thermal-report-period"
+                      className="mb-2 block text-xs font-semibold text-slate-700"
+                    >
+                      Report period
+                    </label>
+                    <select
+                      id="thermal-report-period"
+                      value={thermalReportPeriod}
+                      onChange={(event) =>
+                        setThermalReportPeriod(event.target.value)
+                      }
+                      className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm"
+                    >
+                      <option value="day">Daily (today)</option>
+                      <option value="month">Monthly (this month)</option>
+                      <option value="year">Yearly (this year)</option>
+                    </select>
+                    <button
+                      type="button"
+                      onClick={downloadAndPrintZReport}
+                      disabled={isGeneratingZReport}
+                      className="mt-2 flex w-full items-center justify-center gap-2 rounded-lg bg-blue-600 px-3 py-2 text-sm font-semibold text-white transition-colors hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50"
+                    >
+                      <Printer className="h-4 w-4" />
+                      Download & Print Z Report
+                    </button>
+                  </div>
+
+                  <div className="border-t border-slate-100 p-2">
+                    <button
+                      type="button"
+                      onClick={() => setShowThermalReportOptions(false)}
+                      className="w-full rounded-lg px-3 py-2 text-center text-sm text-slate-500 hover:bg-slate-50 hover:text-slate-700"
+                    >
+                      Cancel
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
             </div>
           {thermalReportError && (
             <p className="mt-2 text-sm text-red-600" role="alert">
