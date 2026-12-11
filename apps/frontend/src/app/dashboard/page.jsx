@@ -11,6 +11,7 @@ import { useTickets } from "@/lib/queries/useTickets";
 import { useBookings } from "@/lib/queries/useBooking";
 import { useSlots } from "@/lib/queries/useSlot";
 import { useTicketTypes } from "@/lib/queries/useTicketType";
+import { usePlaces } from "@/lib/queries/usePlace";
 import { hasPermission } from "@/lib/dashboardPermissions";
 import {
   getBookingElectricityAmount,
@@ -57,6 +58,11 @@ export default function Page() {
   // =====================
   const { data: tickets } = useTickets();
   const { data: bookings, isLoading: isLoadingBookings } = useBookings();
+  const {
+    data: places,
+    isLoading: isLoadingPlaces,
+    isError: isPlacesError,
+  } = usePlaces();
   const { data: slots } = useSlots({ placeId, date });
   const currentUser = useSelector((state) => state.auth?.user);
   const isLocationAdmin = currentUser?.role?.roleCode === "LOCATION_ADMIN";
@@ -169,9 +175,37 @@ export default function Page() {
     let totalActivityParticipants = 0;
     let totalActivityPersons = 0;
     let totalActivityStudents = 0;
+    let totalActivityAmount = 0;
     let totalVenueAmount = 0;
     let totalElectricityAmount = 0;
     let totalElectricityUnits = 0;
+
+    (places || []).forEach((place) => {
+      if (!String(place.annexureOption || "").trim()) return;
+
+      const isVenue = isVenueBookingItem({ place });
+      const collection = isVenue ? venues : otherActivities;
+      const id = place.id || place.name;
+      if (!id) return;
+
+      collection.set(id, {
+        id,
+        name: place.name || (isVenue ? "Venue" : "Other Activity"),
+        annexure: place.annexure,
+        annexureOption: place.annexureOption,
+        rate4Hours: place.rate4Hours,
+        rate8Hours: place.rate8Hours,
+        ratePerPerson: place.ratePerPerson,
+        ratePerStudent: place.ratePerStudent,
+        bookingIds: new Set(),
+        amount: 0,
+        amountBreakdown: new Map(),
+        electricityAmount: 0,
+        seatCount: 0,
+        personCount: 0,
+        studentCount: 0,
+      });
+    });
 
     (bookings || []).forEach((booking) => {
       if (
@@ -229,11 +263,19 @@ export default function Page() {
             name,
             bookingIds: new Set(),
             amount: 0,
+            amountBreakdown: new Map(),
             electricityAmount: 0,
           };
           venue.bookingIds.add(booking.id);
           venue.amount += amount;
           venue.electricityAmount += electricityAmount;
+          const amountGroup = venue.amountBreakdown.get(amount) || {
+            count: 0,
+            amount: 0,
+          };
+          amountGroup.count += 1;
+          amountGroup.amount += amount;
+          venue.amountBreakdown.set(amount, amountGroup);
           totalVenueAmount += amount;
           venueBookingIds.add(booking.id);
           venues.set(id, venue);
@@ -244,6 +286,8 @@ export default function Page() {
         if (isVenueBookingItem(item)) return;
 
         const place = item.place || {};
+        if (place.id && !String(place.annexureOption || "").trim()) return;
+
         const activityName =
           place.name || item.otherProgramType || item.programType;
         if (!activityName) return;
@@ -258,14 +302,28 @@ export default function Page() {
           seatCount: 0,
           personCount: 0,
           studentCount: 0,
+          amount: 0,
+          amountBreakdown: new Map(),
         };
         activity.bookingIds.add(booking.id);
         const seatCount = Number(item.seatCount || 0);
         const personCount = Number(item.persons || 0);
         const studentCount = Number(item.students || 0);
+        const amount = Number(item.amount || 0);
         activity.seatCount += seatCount;
         activity.personCount += personCount;
         activity.studentCount += studentCount;
+        activity.amount += amount;
+        totalActivityAmount += amount;
+        if (personCount === 0 && studentCount === 0) {
+          const amountGroup = activity.amountBreakdown.get(amount) || {
+            count: 0,
+            amount: 0,
+          };
+          amountGroup.count += 1;
+          amountGroup.amount += amount;
+          activity.amountBreakdown.set(amount, amountGroup);
+        }
         otherActivityBookingIds.add(booking.id);
         totalActivityParticipants += seatCount;
         totalActivityPersons += personCount;
@@ -282,6 +340,7 @@ export default function Page() {
       totalActivityParticipants,
       totalActivityPersons,
       totalActivityStudents,
+      totalActivityAmount: Math.round(totalActivityAmount * 100) / 100,
       totalVenueBookings: venueBookingIds.size,
       totalVenueAmount: Math.round(totalVenueAmount * 100) / 100,
       totalElectricityAmount: Math.round(totalElectricityAmount * 100) / 100,
@@ -295,22 +354,32 @@ export default function Page() {
         }))
         .sort((a, b) => a.name.localeCompare(b.name)),
       venues: [...venues.values()]
-        .map(({ bookingIds, ...venue }) => ({
+        .map(({ bookingIds, amountBreakdown, ...venue }) => ({
           ...venue,
           amount: Math.round(venue.amount * 100) / 100,
           electricityAmount: Math.round(venue.electricityAmount * 100) / 100,
           bookingCount: bookingIds.size,
+          amountBreakdown: [...amountBreakdown.values()].map((group) => ({
+            ...group,
+            amount: Math.round(group.amount * 100) / 100,
+          })),
         }))
         .sort((a, b) => a.name.localeCompare(b.name)),
       otherActivities: [...otherActivities.values()]
-        .map(({ bookingIds, ...activity }) => ({
+        .map(({ bookingIds, amountBreakdown, ...activity }) => ({
           ...activity,
+          amount: Math.round(activity.amount * 100) / 100,
           bookingCount: bookingIds.size,
+          amountBreakdown: [...amountBreakdown.values()].map((group) => ({
+            ...group,
+            amount: Math.round(group.amount * 100) / 100,
+          })),
         }))
         .sort((a, b) => a.name.localeCompare(b.name)),
     };
   }, [
     bookings,
+    places,
     assignedLocationId,
     ticketTypes,
     todayInIndia,
@@ -457,12 +526,12 @@ export default function Page() {
                       {location.name}
                     </span>
                   </div>
-                  <div className="mt-4">
-                    <p className="text-xs font-medium text-slate-500">
-                      Earned today
-                    </p>
+                  <div className="mt-4">                    
                     <p className="mt-1 text-2xl font-extrabold tracking-tight text-slate-900">
                       ₹{Number(location.amount).toLocaleString("en-IN")}
+                    </p>
+                    <p className="text-xs font-medium text-slate-500">
+                      Earned today
                     </p>
                   </div>
                 </div>
@@ -594,45 +663,7 @@ export default function Page() {
             )}
           </section>
 
-          <section
-            aria-labelledby="today-electricity-charges-title"
-            className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6"
-          >
-            <div className="mb-5 border-b border-slate-100 pb-4">
-              <h2
-                id="today-electricity-charges-title"
-                className="text-lg font-bold text-slate-900 sm:text-xl"
-              >
-                Electricity Charges
-              </h2>
-              <p className="mt-1 text-sm text-slate-500">
-                Electricity charges from today&apos;s paid bookings
-              </p>
-            </div>
-            {isLoadingBookings ? (
-              <div className="h-24 animate-pulse rounded-xl border border-slate-100 bg-white/80" />
-            ) : (
-              <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-                <div className="rounded-xl border border-blue-200 bg-blue-50/60 p-4 shadow-sm">
-                  <p className="text-sm font-semibold text-blue-800">
-                    Total Electricity Charges
-                  </p>
-                  <p className="mt-3 text-2xl font-extrabold tracking-tight text-slate-900">
-                    ₹
-                    {todayBookingBreakdown.totalElectricityAmount.toLocaleString(
-                      "en-IN",
-                    )}
-                  </p>
-                  <p className="mt-1 text-xs font-medium text-slate-500">
-                    Additional units ·{" "}
-                    {todayBookingBreakdown.totalElectricityUnits.toLocaleString(
-                      "en-IN",
-                    )}
-                  </p>
-                </div>
-              </div>
-            )}
-          </section>
+          
 
           <section
             aria-labelledby="today-venue-bookings-title"
@@ -649,7 +680,7 @@ export default function Page() {
                 Today&apos;s paid bookings and amount by venue
               </p>
             </div>
-            {isLoadingBookings ? (
+            {isLoadingBookings || isLoadingPlaces ? (
               <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
                 {Array.from({ length: 4 }, (_, index) => (
                   <div
@@ -658,6 +689,13 @@ export default function Page() {
                   />
                 ))}
               </div>
+            ) : isPlacesError ? (
+              <p
+                role="alert"
+                className="rounded-xl border border-red-200 bg-red-50 px-4 py-8 text-center text-sm text-red-700"
+              >
+                Unable to load venues.
+              </p>
             ) : (
               <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
                 <div className="rounded-xl border border-blue-200 bg-blue-50/60 p-4 shadow-sm">
@@ -698,6 +736,35 @@ export default function Page() {
                         Bookings · Amount ₹
                         {venue.amount.toLocaleString("en-IN")}
                       </p>
+                      {venue.amountBreakdown.length ? (
+                        venue.amountBreakdown.map((group, index) => (
+                          <p
+                            key={`${venue.id}-${index}`}
+                            className="mt-1 text-xs font-medium text-slate-500"
+                          >
+                            {group.count.toLocaleString("en-IN")} × ₹
+                            {(group.amount / group.count).toLocaleString(
+                              "en-IN",
+                            )}{" "}
+                            = ₹{group.amount.toLocaleString("en-IN")}
+                          </p>
+                        ))
+                      ) : (
+                        [
+                          ["4 hours", venue.rate4Hours],
+                          ["8 hours", venue.rate8Hours],
+                        ]
+                          .filter(([, rate]) => rate != null)
+                          .map(([duration, rate]) => (
+                            <p
+                              key={`${venue.id}-${duration}`}
+                              className="mt-1 text-xs font-medium text-slate-500"
+                            >
+                              {duration} · 0 × ₹
+                              {Number(rate).toLocaleString("en-IN")} = ₹0
+                            </p>
+                          ))
+                      )}
                       <p className="mt-1 text-xs font-medium text-slate-500">
                         Electricity · ₹
                         {venue.electricityAmount.toLocaleString("en-IN")}
@@ -725,9 +792,26 @@ export default function Page() {
                 Other Activities
               </h2>
               <p className="mt-1 text-sm text-slate-500">
-                Today&apos;s activity bookings and participant counts
+                Today&apos;s activity bookings, participants, and amounts
               </p>
             </div>
+            {isLoadingBookings || isLoadingPlaces ? (
+              <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+                {Array.from({ length: 4 }, (_, index) => (
+                  <div
+                    key={index}
+                    className="h-24 animate-pulse rounded-xl border border-slate-100 bg-white/80"
+                  />
+                ))}
+              </div>
+            ) : isPlacesError ? (
+              <p
+                role="alert"
+                className="rounded-xl border border-red-200 bg-red-50 px-4 py-8 text-center text-sm text-red-700"
+              >
+                Unable to load other activities.
+              </p>
+            ) : (
             <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
               <div className="rounded-xl border border-blue-200 bg-blue-50/60 p-4 shadow-sm">
                 <p className="text-sm font-semibold text-blue-800">
@@ -752,6 +836,12 @@ export default function Page() {
                   )}{" "}
                   · Students ·{" "}
                   {todayBookingBreakdown.totalActivityStudents.toLocaleString(
+                    "en-IN",
+                  )}
+                </p>
+                <p className="mt-1 text-xs font-medium text-slate-500">
+                  Amount · ₹
+                  {todayBookingBreakdown.totalActivityAmount.toLocaleString(
                     "en-IN",
                   )}
                 </p>
@@ -787,6 +877,66 @@ export default function Page() {
                         {activity.studentCount.toLocaleString("en-IN")}
                       </p>
                     )}
+                    {activity.ratePerPerson != null && (
+                      <p className="mt-1 text-xs font-medium text-slate-500">
+                        Persons ·{" "}
+                        {activity.personCount.toLocaleString("en-IN")} × ₹
+                        {Number(activity.ratePerPerson).toLocaleString(
+                          "en-IN",
+                        )}{" "}
+                        = ₹
+                        {(
+                          activity.personCount *
+                          Number(activity.ratePerPerson)
+                        ).toLocaleString("en-IN")}
+                      </p>
+                    )}
+                    {activity.ratePerStudent != null && (
+                      <p className="mt-1 text-xs font-medium text-slate-500">
+                        Students ·{" "}
+                        {activity.studentCount.toLocaleString("en-IN")} × ₹
+                        {Number(activity.ratePerStudent).toLocaleString(
+                          "en-IN",
+                        )}{" "}
+                        = ₹
+                        {(
+                          activity.studentCount *
+                          Number(activity.ratePerStudent)
+                        ).toLocaleString("en-IN")}
+                      </p>
+                    )}
+                    {activity.ratePerPerson == null &&
+                      activity.ratePerStudent == null &&
+                      activity.amountBreakdown.length === 0 &&
+                      [
+                        ["4 hours", activity.rate4Hours],
+                        ["8 hours", activity.rate8Hours],
+                      ]
+                        .filter(([, rate]) => rate != null)
+                        .map(([duration, rate]) => (
+                          <p
+                            key={`${activity.id}-${duration}`}
+                            className="mt-1 text-xs font-medium text-slate-500"
+                          >
+                            {duration} · 0 × ₹
+                            {Number(rate).toLocaleString("en-IN")} = ₹0
+                          </p>
+                        ))}
+                    {activity.amountBreakdown.map((group, index) => (
+                      <p
+                        key={`${activity.id}-${index}`}
+                        className="mt-1 text-xs font-medium text-slate-500"
+                      >
+                        Items · {group.count.toLocaleString("en-IN")} × ₹
+                        {(group.amount / group.count).toLocaleString(
+                          "en-IN",
+                        )}{" "}
+                        = ₹{group.amount.toLocaleString("en-IN")}
+                      </p>
+                    ))}
+                    <p className="mt-1 text-xs font-medium text-slate-500">
+                      Total amount · ₹{activity.amount.toLocaleString("en-IN")}
+                    </p>
                   </div>
                 ))
               ) : (
@@ -795,6 +945,47 @@ export default function Page() {
                 </p>
               )}
             </div>
+            )}
+          </section>
+
+          <section
+            aria-labelledby="today-electricity-charges-title"
+            className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6"
+          >
+            <div className="mb-5 border-b border-slate-100 pb-4">
+              <h2
+                id="today-electricity-charges-title"
+                className="text-lg font-bold text-slate-900 sm:text-xl"
+              >
+                Electricity Charges
+              </h2>
+              <p className="mt-1 text-sm text-slate-500">
+                Electricity charges from today&apos;s paid bookings
+              </p>
+            </div>
+            {isLoadingBookings ? (
+              <div className="h-24 animate-pulse rounded-xl border border-slate-100 bg-white/80" />
+            ) : (
+              <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+                <div className="rounded-xl border border-blue-200 bg-blue-50/60 p-4 shadow-sm">
+                  <p className="text-sm font-semibold text-blue-800">
+                    Total Electricity Charges
+                  </p>
+                  <p className="mt-3 text-2xl font-extrabold tracking-tight text-slate-900">
+                    ₹
+                    {todayBookingBreakdown.totalElectricityAmount.toLocaleString(
+                      "en-IN",
+                    )}
+                  </p>
+                  <p className="mt-1 text-xs font-medium text-slate-500">
+                    Additional units ·{" "}
+                    {todayBookingBreakdown.totalElectricityUnits.toLocaleString(
+                      "en-IN",
+                    )}
+                  </p>
+                </div>
+              </div>
+            )}
           </section>
         </>
       )}
