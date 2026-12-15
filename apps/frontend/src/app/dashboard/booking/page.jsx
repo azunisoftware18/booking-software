@@ -21,6 +21,7 @@ import {
   getBookingElectricityAmount,
   getVenueElectricityChargeItems,
   getVenueBookingItems,
+  isVenueBookingItem,
 } from "@/lib/venueBookingAmounts";
 
 const getBookingPeriodRange = (period, date = new Date()) => {
@@ -145,11 +146,17 @@ const getThermalReportSummary = (bookings, ticketTypes) => {
       });
     }
 
+    const venueBookingItems = getVenueBookingItems(booking);
+    let venueBookingItemIndex = 0;
     (booking.annexureItems || []).forEach((item) => {
       const itemName =
         item.place?.name || item.otherProgramType || "Other Activity";
       const amount =
         Number(item.amount || 0) + Number(item.securityDeposit || 0);
+      const venueElectricityAmount = isVenueBookingItem(item)
+        ? (venueBookingItems[venueBookingItemIndex++]?.electricityAmount || 0)
+        : 0;
+      const reportAmount = amount + venueElectricityAmount;
 
       const persons = Number(item.persons || 0);
       const students = Number(item.students || 0);
@@ -165,12 +172,12 @@ const getThermalReportSummary = (bookings, ticketTypes) => {
             : persons / (persons + students);
         const personAmount =
           students > 0
-            ? Math.round(amount * personShare * 100) / 100
-            : amount;
+            ? Math.round(reportAmount * personShare * 100) / 100
+            : reportAmount;
         const studentAmount =
           persons > 0
-            ? Math.round((amount - personAmount) * 100) / 100
-            : amount;
+            ? Math.round((reportAmount - personAmount) * 100) / 100
+            : reportAmount;
 
         if (persons > 0) {
           addItem(`${itemName} (Person)`, persons, personAmount);
@@ -186,22 +193,17 @@ const getThermalReportSummary = (bookings, ticketTypes) => {
       addItem(
         itemName,
         Number(item.seatCount || 1),
-        amount,
+        reportAmount,
       );
       identifiedAmount += amount;
       hasItems = true;
     });
 
     const venueElectricityItems = getVenueElectricityChargeItems(booking);
-    venueElectricityItems.forEach((item) => {
-      addItem(
-        `${item.name} Electricity Charges`,
-        item.count,
-        item.amount,
-      );
-      identifiedAmount += item.amount;
-    });
     if (venueElectricityItems.length) {
+      venueElectricityItems.forEach((item) => {
+        identifiedAmount += item.amount;
+      });
       hasItems = true;
     }
 
@@ -209,8 +211,10 @@ const getThermalReportSummary = (bookings, ticketTypes) => {
       booking.otherActivityElectricityAmount || 0,
     );
     if (electricityAmount > 0) {
-      addItem("Electricity Charges", 1, electricityAmount);
       identifiedAmount += electricityAmount;
+      if (venueBookingItems.length === 0) {
+        addItem("Electricity Charges", 1, electricityAmount);
+      }
       hasItems = true;
     }
 

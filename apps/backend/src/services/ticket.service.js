@@ -206,7 +206,14 @@ class TicketService {
         }))
       : null;
     const ticketsToPrint = isEntryFeeBooking
-      ? entryFeeTicketGroups
+      ? booking.bookingType === "ENTRY_FEE" && entryFeeTicketGroups.length > 0
+        ? [
+            {
+              ticket: entryFeeTicketGroups[0].ticket,
+              quantity: booking.tickets.length,
+            },
+          ]
+        : entryFeeTicketGroups
       : isGroupBooking
         ? [booking.tickets[0]]
         : booking.tickets;
@@ -293,6 +300,15 @@ class TicketService {
           booking,
           ticket: ticketsToPrint[i].ticket,
           quantity: ticketsToPrint[i].quantity,
+          ticketSummary:
+            entryFeeTicketGroups.length > 1
+              ? entryFeeTicketGroups
+                  .map(
+                    ({ ticket, quantity }) =>
+                      `${ticket.type?.name || "Entry Fee"} x ${quantity}`,
+                  )
+                  .join(" | ")
+              : null,
           qrImage: qrImages[i],
           formattedDate,
           formattedTime,
@@ -1676,6 +1692,7 @@ class TicketService {
       booking,
       ticket,
       quantity,
+      ticketSummary,
       qrImage,
       formattedDate,
       formattedTime,
@@ -1767,11 +1784,18 @@ class TicketService {
       .font("Helvetica-Bold")
       .fontSize(isA4 ? 10 : 7)
       .fillColor(colors.jaipurDark)
-      .text(`TICKET ${index + 1} OF ${total}`, contentX, numberY, {
-        width: contentW,
-        align: "center",
-        characterSpacing: isA4 ? 1.5 : 1,
-      });
+      .text(
+        quantity > 1
+          ? `GROUP ENTRY · ${quantity} VISITORS`
+          : `TICKET ${index + 1} OF ${total}`,
+        contentX,
+        numberY,
+        {
+          width: contentW,
+          align: "center",
+          characterSpacing: isA4 ? 1.5 : 1,
+        },
+      );
 
     doc
       .moveTo(contentX, dividerY)
@@ -1815,11 +1839,22 @@ class TicketService {
       drawField("Visiting Time", formattedTime, rightX, detailsY + 58, fieldW);
       drawField(
         "Ticket Type",
-        `${ticket.type?.name || "Entry Fee"} x ${quantity}`,
+        ticketSummary
+          ? "Multiple Ticket Types"
+          : `${ticket.type?.name || "Entry Fee"} x ${quantity}`,
         contentX,
         detailsY + 116,
         contentW,
       );
+      if (ticketSummary) {
+        drawField(
+          "Combined Booking Summary",
+          ticketSummary,
+          contentX,
+          detailsY + 248,
+          contentW,
+        );
+      }
       drawField(
         "Entry Fee",
         `Rs ${price.toFixed(2)}`,
@@ -1870,11 +1905,22 @@ class TicketService {
       );
       drawField(
         "Ticket Type",
-        `${ticket.type?.name || "Entry Fee"} x ${quantity}`,
+        ticketSummary
+          ? "Multiple Ticket Types"
+          : `${ticket.type?.name || "Entry Fee"} x ${quantity}`,
         contentX,
         cardY + 191,
         contentW,
       );
+      if (ticketSummary) {
+        drawField(
+          "Combined Booking Summary",
+          ticketSummary,
+          contentX,
+          cardY + 237,
+          contentW,
+        );
+      }
       drawField(
         "Entry Fee",
         `Rs ${price.toFixed(2)}`,
@@ -2431,8 +2477,7 @@ class TicketService {
     }
 
     const scanByTicketType =
-      !isManualBookingScan &&
-      ["ENTRY_FEE", "ANNEXURE"].includes(ticket.booking.bookingType);
+      !isManualBookingScan && ticket.booking.bookingType === "ANNEXURE";
     const scanGroupWhere = {
       bookingId: ticket.bookingId,
       ...(scanByTicketType ? { typeId: ticket.typeId } : {}),
