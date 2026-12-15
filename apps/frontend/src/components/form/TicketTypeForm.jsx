@@ -5,6 +5,13 @@ import { useForm, useWatch } from "react-hook-form";
 import { MapPin, IndianRupee } from "lucide-react";
 import Button from "../ui/Button";
 
+const PHYSICALLY_DISABLED_TICKET_RATE = {
+  name: "Person (Physically Disabled)",
+  price: 0,
+  taxPercent: 0,
+  free: true,
+};
+
 const centerRates = {
   "Jhalana Patan": [
     { name: "Per Person", price: 5 },
@@ -12,6 +19,7 @@ const centerRates = {
     { name: "Group of Student**", price: 2 },
     { name: "Planetarium", price: 10 },
     { name: "Planetarium (in Group)", price: 5 },
+    PHYSICALLY_DISABLED_TICKET_RATE,
   ],
   Udaipur: [
     { name: "", price: 10 },
@@ -19,6 +27,7 @@ const centerRates = {
     { name: "Group of Student**", price: 3 },
     { name: "Planetarium", price: 10 },
     { name: "Planetarium (in Group)", price: 5 },
+    PHYSICALLY_DISABLED_TICKET_RATE,
   ],
   Nawalgarh: [
     // { name: "General Public", price: 20 },
@@ -26,6 +35,7 @@ const centerRates = {
     { name: "Group of Student**", price: 10 },
     { name: "Planetarium", price: 10 },
     { name: "Planetarium (in Group)", price: 5 },
+    PHYSICALLY_DISABLED_TICKET_RATE,
   ],
   Jodhpur: [
     // { name: "General Public", price: 20 },
@@ -33,6 +43,7 @@ const centerRates = {
     { name: "Group of Student**", price: 0, free: true },
     { name: "Planetarium", price: 10 },
     { name: "Planetarium (in Group)", price: 5 },
+    PHYSICALLY_DISABLED_TICKET_RATE,
   ],
   Ajmer: [
     // { name: "General Public", price: 20 },
@@ -40,6 +51,7 @@ const centerRates = {
     { name: "Group of Student**", price: 0, free: true },
     { name: "Planetarium", price: 10 },
     { name: "Planetarium (in Group)", price: 5 },
+    PHYSICALLY_DISABLED_TICKET_RATE,
   ],
   Kota: [
     // { name: "General Public", price: 20 },
@@ -47,6 +59,7 @@ const centerRates = {
     { name: "Group of Student**", price: 0, free: true },
     { name: "Planetarium", price: 10 },
     { name: "Planetarium (in Group)", price: 5 },
+    PHYSICALLY_DISABLED_TICKET_RATE,
   ],
   Bikaner: [
     // { name: "General Public", price: 20 },
@@ -54,6 +67,7 @@ const centerRates = {
     { name: "Group of Student**", price: 0, free: true },
     { name: "Planetarium", price: 10 },
     { name: "Planetarium (in Group)", price: 5 },
+    PHYSICALLY_DISABLED_TICKET_RATE,
   ],
 };
 
