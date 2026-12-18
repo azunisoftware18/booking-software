@@ -18,9 +18,8 @@ import Link from "next/link";
 import AnnexureRefundModal from "@/components/modals/AnnexureRefundModal";
 import api from "@/lib/api";
 import {
+  getBookingRevenueAmount,
   getBookingElectricityAmount,
-  getVenueElectricityChargeItems,
-  getVenueBookingItems,
   isVenueBookingItem,
 } from "@/lib/venueBookingAmounts";
 
@@ -64,13 +63,6 @@ const getBookingStatus = (booking) => {
 
 const getPaidBookings = (data) =>
   data.filter((booking) => getBookingStatus(booking) === "PAID");
-
-const getBookingRevenueAmount = (booking) => {
-  const totalAmount = Number(booking?.totalAmount);
-  if (Number.isFinite(totalAmount) && totalAmount > 0) return totalAmount;
-
-  return Number(booking?.otherActivityElectricityAmount || 0);
-};
 
 const getThermalEntryFeeName = (name) => {
   const normalizedName = String(name || "").trim().toLowerCase();
@@ -146,17 +138,15 @@ const getThermalReportSummary = (bookings, ticketTypes) => {
       });
     }
 
-    const venueBookingItems = getVenueBookingItems(booking);
-    let venueBookingItemIndex = 0;
     (booking.annexureItems || []).forEach((item) => {
       const itemName =
         item.place?.name || item.otherProgramType || "Other Activity";
       const amount =
         Number(item.amount || 0) + Number(item.securityDeposit || 0);
-      const venueElectricityAmount = isVenueBookingItem(item)
-        ? (venueBookingItems[venueBookingItemIndex++]?.electricityAmount || 0)
-        : 0;
-      const reportAmount = amount + venueElectricityAmount;
+      const isVenue = isVenueBookingItem(item);
+      const reportAmount = isVenue
+        ? Number(item.amount || 0)
+        : amount;
 
       const persons = Number(item.persons || 0);
       const students = Number(item.students || 0);
@@ -185,7 +175,7 @@ const getThermalReportSummary = (bookings, ticketTypes) => {
         if (students > 0) {
           addItem(`${itemName} (Student)`, students, studentAmount);
         }
-        identifiedAmount += amount;
+        identifiedAmount += reportAmount;
         hasItems = true;
         return;
       }
@@ -195,28 +185,26 @@ const getThermalReportSummary = (bookings, ticketTypes) => {
         Number(item.seatCount || 1),
         reportAmount,
       );
-      identifiedAmount += amount;
+      identifiedAmount += reportAmount;
       hasItems = true;
     });
-
-    const venueElectricityItems = getVenueElectricityChargeItems(booking);
-    if (venueElectricityItems.length) {
-      venueElectricityItems.forEach((item) => {
-        identifiedAmount += item.amount;
-      });
-      hasItems = true;
-    }
 
     const electricityAmount = Number(
       booking.otherActivityElectricityAmount || 0,
     );
     if (electricityAmount > 0) {
       identifiedAmount += electricityAmount;
-      if (venueBookingItems.length === 0) {
-        addItem("Electricity Charges", 1, electricityAmount);
-      }
+      addItem("Electricity Charges", 1, electricityAmount);
       hasItems = true;
     }
+
+    (booking.refundDetails?.items || []).forEach((item) => {
+      const refundElectricityAmount = Number(item.electricityCharge || 0);
+      if (refundElectricityAmount <= 0) return;
+
+      addItem("Electricity Charges", 1, refundElectricityAmount);
+      hasItems = true;
+    });
 
     if (!hasItems) {
       addItem(
@@ -261,9 +249,11 @@ export default function Page() {
 
   const router = useRouter();
 
-  const [page, setPage] = useState(1);
 
-  const itemsPerPage = 7;
+  const [page, setPage] = useState(1);
+  const [itemsPerPage, setItemsPerPage] = useState(10);
+
+
 
   const { data: ticketTypes = [] } = useTicketTypes(placeId);
 
@@ -276,6 +266,9 @@ export default function Page() {
   const [downloadPeriod, setDownloadPeriod] = useState("day");
   const [thermalReportPeriod, setThermalReportPeriod] = useState("day");
   const [thermalReportError, setThermalReportError] = useState("");
+  const [thermalReportDate, setThermalReportDate] = useState(
+  new Date().toISOString().split("T")[0]
+);
   const [isGeneratingZReport, setIsGeneratingZReport] = useState(false);
 
   const [currentFilteredData, setCurrentFilteredData] = useState([]);
@@ -510,6 +503,91 @@ export default function Page() {
     );
   };
 
+
+
+const getThermalZReportRange = (period, selectedDate) => {
+  const today = new Date();
+
+  const start = new Date(
+    today.getFullYear(),
+    today.getMonth(),
+    today.getDate()
+  );
+
+  let end = new Date(start);
+
+  switch (period) {
+    case "day": {
+      end.setDate(end.getDate() + 1);
+      break;
+    }
+
+    case "week": {
+      // Monday to next Monday
+      const day = start.getDay();
+      const diff = day === 0 ? 6 : day - 1;
+
+      start.setDate(start.getDate() - diff);
+
+      end = new Date(start);
+      end.setDate(end.getDate() + 7);
+      break;
+    }
+
+    case "month": {
+      start.setDate(1);
+
+      end = new Date(
+        start.getFullYear(),
+        start.getMonth() + 1,
+        1
+      );
+      break;
+    }
+
+    case "year": {
+      start.setMonth(0, 1);
+
+      end = new Date(
+        start.getFullYear() + 1,
+        0,
+        1
+      );
+      break;
+    }
+
+    case "date": {
+      if (!selectedDate) {
+        throw new Error("Please select a report date.");
+      }
+
+      const [year, month, date] = selectedDate.split("-").map(Number);
+
+      const selectedStart = new Date(year, month - 1, date);
+
+      if (
+        selectedStart.getFullYear() !== year ||
+        selectedStart.getMonth() !== month - 1 ||
+        selectedStart.getDate() !== date
+      ) {
+        throw new Error("Invalid report date.");
+      }
+
+      start.setTime(selectedStart.getTime());
+
+      end = new Date(start);
+      end.setDate(end.getDate() + 1);
+      break;
+    }
+
+    default:
+      throw new Error("Invalid report period.");
+  }
+
+  return { start, end };
+};
+
+
   const downloadAndPrintZReport = async () => {
     setThermalReportError("");
     setShowThermalReportOptions(false);
@@ -517,7 +595,10 @@ export default function Page() {
     const statuses = selectedDownloadStatuses.length
       ? selectedDownloadStatuses
       : ["PAID"];
-    const { start, end } = getBookingPeriodRange(thermalReportPeriod);
+    const { start, end } = getThermalZReportRange(
+  thermalReportPeriod,
+  thermalReportDate
+);
     const reportBookings = exportBaseData.filter((booking) => {
       const createdAt = new Date(booking.createdAt);
       return (
@@ -636,14 +717,44 @@ export default function Page() {
       }
       if (address) writeLine(address, { align: "center", fontSize: 7 });
       const reportPeriodLabel = {
-        day: "DAILY",
-        month: "MONTHLY",
-        year: "YEARLY",
-      }[thermalReportPeriod];
+  day: "DAILY",
+  week: "WEEKLY",
+  month: "MONTHLY",
+  year: "YEARLY",
+  date: "SPECIFIC DATE",
+}[thermalReportPeriod];
       writeLine(`${reportPeriodLabel} REPORT`, {
         align: "center",
         fontStyle: "bold",
       });
+      if (thermalReportPeriod === "date") {
+  const formattedDate = new Intl.DateTimeFormat("en-IN", {
+    dateStyle: "medium",
+    timeZone: "Asia/Kolkata",
+  }).format(start);
+
+  writeLine(`REPORT DATE: ${formattedDate}`, {
+    align: "center",
+    fontSize: 7,
+  });
+}
+
+if (thermalReportPeriod === "week") {
+  const formatDate = (date) =>
+    new Intl.DateTimeFormat("en-IN", {
+      day: "2-digit",
+      month: "short",
+      year: "numeric",
+    }).format(date);
+
+  const lastDate = new Date(end);
+  lastDate.setDate(lastDate.getDate() - 1);
+
+  writeLine(`${formatDate(start)} TO ${formatDate(lastDate)}`, {
+    align: "center",
+    fontSize: 7,
+  });
+}
       writeLine(`Z NUMBER: ${zNumber}`, {
         align: "center",
         fontStyle: "bold",
@@ -1084,58 +1195,92 @@ export default function Page() {
                 disabled={!bookings?.length || isGeneratingZReport}
               />
 
-              {showThermalReportOptions && (
-                <div className="absolute right-0 top-full z-50 mt-2 w-72 rounded-lg border border-slate-200 bg-white shadow-xl">
-                  <div className="border-b border-slate-100 p-3">
-                    <h3 className="text-sm font-semibold text-slate-900">
-                      Thermal Z Report Options
-                    </h3>
-                    <p className="mt-1 text-xs text-slate-500">
-                      Select the report period to download and print
-                    </p>
-                  </div>
+            
+{showThermalReportOptions && (
+  <div className="absolute right-0 top-full z-50 mt-2 w-72 rounded-lg border border-slate-200 bg-white shadow-xl">
+    <div className="border-b border-slate-100 p-3">
+      <h3 className="text-sm font-semibold text-slate-900">
+        Thermal Z Report Options
+      </h3>
+      <p className="mt-1 text-xs text-slate-500">
+        Select the report period to download and print
+      </p>
+    </div>
 
-                  <div className="p-3">
-                    <label
-                      htmlFor="thermal-report-period"
-                      className="mb-2 block text-xs font-semibold text-slate-700"
-                    >
-                      Report period
-                    </label>
-                    <select
-                      id="thermal-report-period"
-                      value={thermalReportPeriod}
-                      onChange={(event) =>
-                        setThermalReportPeriod(event.target.value)
-                      }
-                      className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm"
-                    >
-                      <option value="day">Daily (today)</option>
-                      <option value="month">Monthly (this month)</option>
-                      <option value="year">Yearly (this year)</option>
-                    </select>
-                    <button
-                      type="button"
-                      onClick={downloadAndPrintZReport}
-                      disabled={isGeneratingZReport}
-                      className="mt-2 flex w-full items-center justify-center gap-2 rounded-lg bg-blue-600 px-3 py-2 text-sm font-semibold text-white transition-colors hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50"
-                    >
-                      <Printer className="h-4 w-4" />
-                      Download & Print Z Report
-                    </button>
-                  </div>
+    <div className="p-3">
+      <label
+        htmlFor="thermal-report-period"
+        className="mb-2 block text-xs font-semibold text-slate-700"
+      >
+        Report period
+      </label>
 
-                  <div className="border-t border-slate-100 p-2">
-                    <button
-                      type="button"
-                      onClick={() => setShowThermalReportOptions(false)}
-                      className="w-full rounded-lg px-3 py-2 text-center text-sm text-slate-500 hover:bg-slate-50 hover:text-slate-700"
-                    >
-                      Cancel
-                    </button>
-                  </div>
-                </div>
-              )}
+      <select
+        id="thermal-report-period"
+        value={thermalReportPeriod}
+        onChange={(event) =>
+          setThermalReportPeriod(event.target.value)
+        }
+        className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm"
+      >
+        <option value="day">Daily (today)</option>
+        <option value="week">Weekly (this week)</option>
+        <option value="month">Monthly (this month)</option>
+        <option value="year">Yearly (this year)</option>
+        <option value="date">Specific Date</option>
+      </select>
+
+      {/* Specific Date Calendar */}
+      {thermalReportPeriod === "date" && (
+        <div className="mt-3">
+          <label
+            htmlFor="thermal-report-date"
+            className="mb-2 block text-xs font-semibold text-slate-700"
+          >
+            Select Report Date
+          </label>
+
+          <input
+            type="date"
+            id="thermal-report-date"
+            value={thermalReportDate}
+            max={new Date().toISOString().split("T")[0]}
+            onChange={(event) =>
+              setThermalReportDate(event.target.value)
+            }
+            className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
+          />
+        </div>
+      )}
+
+      <button
+        type="button"
+        onClick={() => downloadAndPrintZReport()}
+        disabled={
+          isGeneratingZReport ||
+          (thermalReportPeriod === "date" && !thermalReportDate)
+        }
+        className="mt-3 flex w-full items-center justify-center gap-2 rounded-lg bg-blue-600 px-3 py-2 text-sm font-semibold text-white transition-colors hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50"
+      >
+        <Printer className="h-4 w-4" />
+        {isGeneratingZReport
+          ? "Generating Report..."
+          : "Download & Print Z Report"}
+      </button>
+    </div>
+
+    <div className="border-t border-slate-100 p-2">
+      <button
+        type="button"
+        onClick={() => setShowThermalReportOptions(false)}
+        className="w-full rounded-lg px-3 py-2 text-center text-sm text-slate-500 hover:bg-slate-50 hover:text-slate-700"
+      >
+        Cancel
+      </button>
+    </div>
+  </div>
+)}
+
             </div>
             </div>
           {thermalReportError && (
@@ -1196,18 +1341,22 @@ export default function Page() {
           }}
           onRefund={setRefundBooking}
           paginationProps={{
-            page,
-            totalPages,
-            itemsPerPage,
+  page,
+  totalPages,
+  itemsPerPage,
+  totalItems: activeData.length,
 
-            totalItems: activeData.length,
+  onNext: () => setPage((p) => Math.min(p + 1, totalPages)),
 
-            onNext: () => setPage((p) => Math.min(p + 1, totalPages)),
+  onPrev: () => setPage((p) => Math.max(p - 1, 1)),
 
-            onPrev: () => setPage((p) => Math.max(p - 1, 1)),
+  onPageChange: (newPage) => setPage(newPage),
 
-            onPageChange: (newPage) => setPage(newPage),
-          }}
+  onItemsPerPageChange: (value) => {
+    setItemsPerPage(Number(value));
+    setPage(1);
+  },
+}}
         />
       </div>
       {refundBooking && (

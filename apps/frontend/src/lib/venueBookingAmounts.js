@@ -1,7 +1,4 @@
-import {
-  ELECTRICITY_CHARGE_BY_OPTION,
-  SECURITY_DEPOSIT_BY_OPTION,
-} from "@/lib/placeAnnexures";
+import { ELECTRICITY_CHARGE_BY_OPTION } from "@/lib/placeAnnexures";
 
 const VENUE_ANNEXURE_OPTIONS = new Set(["A1", "A2", "A3"]);
 
@@ -71,8 +68,28 @@ export const getBookingElectricityAmount = (booking) => {
   );
 };
 
+export const getBookingRevenueAmount = (booking) => {
+  const totalAmount = Number(booking?.totalAmount);
+  if (!Number.isFinite(totalAmount) || totalAmount <= 0) {
+    return Number(booking?.otherActivityElectricityAmount || 0);
+  }
+
+  const venueSecurityDeposit = (booking.annexureItems || [])
+    .filter(isVenueBookingItem)
+    .reduce((total, item) => total + Number(item.securityDeposit || 0), 0);
+  const venueElectricityAmount = getVenueElectricityCharges({
+    annexureItems: (booking.annexureItems || []).filter(isVenueBookingItem),
+  }).amount;
+
+  return Math.max(
+    0,
+    Math.round(
+      (totalAmount - venueSecurityDeposit - venueElectricityAmount) * 100,
+    ) / 100,
+  );
+};
+
 export const getVenueBookingItems = (booking) => {
-  const depositPlaceIds = new Set();
   let additionalElectricityAssigned = false;
 
   return (booking?.annexureItems || [])
@@ -81,16 +98,6 @@ export const getVenueBookingItems = (booking) => {
       const place = item.place || {};
       const option = String(place.annexureOption || "").toUpperCase();
       const id = place.id || item.placeId || place.name;
-      const placeId = String(id);
-      const isFirstItemForPlace = !depositPlaceIds.has(placeId);
-      depositPlaceIds.add(placeId);
-
-      const securityDeposit =
-        item.securityDeposit == null
-          ? isFirstItemForPlace
-            ? Number(SECURITY_DEPOSIT_BY_OPTION[option] || 0)
-            : 0
-          : Number(item.securityDeposit || 0);
       const electricityCharge = Number(
         ELECTRICITY_CHARGE_BY_OPTION[option]?.[item.durationHours] || 0,
       );
@@ -105,10 +112,7 @@ export const getVenueBookingItems = (booking) => {
         id,
         name: place.name || "Venue",
         electricityAmount,
-        amount:
-          Number(item.amount || 0) +
-          securityDeposit +
-          electricityAmount,
+        amount: Number(item.amount || 0),
       };
     });
 };

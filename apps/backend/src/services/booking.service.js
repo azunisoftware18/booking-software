@@ -1583,56 +1583,80 @@ We can't wait to welcome you! 🎉`;
     if (!booking.annexureItems?.length) {
       throw ApiError.badRequest("No Venue booking items were found");
     }
-  }
+  } 
 
-  static buildAnnexureRefundGroups(booking) {
-    const groups = new Map();
-    for (const item of booking.annexureItems) {
-      const group = groups.get(item.placeId) || {
-        placeId: item.placeId,
-        placeName: item.place.name,
-        annexure: item.place.annexure,
-        annexureOption: item.place.annexureOption,
-        durationHours: item.durationHours,
-        persons: item.persons,
-        students: item.students,
-        dates: [],
-        venueCharges: 0,
-        securityDepositHeld: 0,
-        hasStoredSecurityDeposit: true,
-      };
-      group.dates.push(item.slotDateTime);
-      group.venueCharges += Number(item.amount || 0);
-      if (item.securityDeposit == null) {
-        group.hasStoredSecurityDeposit = false;
-      } else {
-        group.securityDepositHeld += Number(item.securityDeposit);
-      }
-      groups.set(item.placeId, group);
+
+static buildAnnexureRefundGroups(booking) {
+  const groups = new Map();
+
+  for (const item of booking.annexureItems || []) {
+    const group = groups.get(item.placeId) || {
+      placeId: item.placeId,
+      placeName: item.place?.name || "—",
+      annexure: item.place?.annexure,
+      annexureOption: item.place?.annexureOption,
+
+      // Booking details
+      durationHours: item.durationHours,
+      persons: item.persons,
+      students: item.students,
+
+      // Auditorium / program details
+      placeOrSchoolName: item.placeOrSchoolName,
+      programAddress: item.programAddress,
+      audienceSize: item.audienceSize,
+      staffCount: item.staffCount,
+      programType: item.programType,
+      otherProgramType: item.otherProgramType,
+      vipPersonName: item.vipPersonName,
+      vipPersonPosition: item.vipPersonPosition,
+      termsAndConditionsAccepted: item.termsAndConditionsAccepted,
+
+      dates: [],
+      venueCharges: 0,
+      securityDepositHeld: 0,
+      hasStoredSecurityDeposit: true,
+    };
+
+    group.dates.push(item.slotDateTime);
+    group.venueCharges += Number(item.amount || 0);
+
+    if (item.securityDeposit == null) {
+      group.hasStoredSecurityDeposit = false;
+    } else {
+      group.securityDepositHeld += Number(item.securityDeposit);
     }
 
-    return [...groups.values()].map((group) => {
-      const days = group.dates.length;
-      const securityDepositHeld = group.hasStoredSecurityDeposit
-        ? group.securityDepositHeld
-        : (SECURITY_DEPOSIT_BY_OPTION[group.annexureOption] || 0) * days;
-      const electricityHeld =
-        (ELECTRICITY_CHARGE_BY_OPTION[group.annexureOption]?.[
-          group.durationHours
-        ] || 0) * days;
-
-      return {
-        ...group,
-        days,
-        dates: group.dates
-          .sort((first, second) => new Date(first) - new Date(second))
-          .map((date) => date.toISOString()),
-        venueCharges: roundCurrency(group.venueCharges),
-        securityDepositHeld: roundCurrency(securityDepositHeld),
-        electricityHeld: roundCurrency(electricityHeld),
-      };
-    });
+    groups.set(item.placeId, group);
   }
+
+  return [...groups.values()].map((group) => {
+    const days = group.dates.length;
+
+    const securityDepositHeld = group.hasStoredSecurityDeposit
+      ? group.securityDepositHeld
+      : (SECURITY_DEPOSIT_BY_OPTION[group.annexureOption] || 0) * days;
+
+    const electricityHeld =
+      (ELECTRICITY_CHARGE_BY_OPTION[group.annexureOption]?.[
+        group.durationHours
+      ] || 0) * days;
+
+    return {
+      ...group,
+      days,
+      dates: group.dates
+        .sort((first, second) => new Date(first) - new Date(second))
+        .map((date) => date.toISOString()),
+      venueCharges: roundCurrency(group.venueCharges),
+      securityDepositHeld: roundCurrency(securityDepositHeld),
+      electricityHeld: roundCurrency(electricityHeld),
+    };
+  });
+}
+
+
+
 
   static async getAnnexureRefundQuote(id, currentUser) {
     const booking = await this.getBookingById(id, currentUser);

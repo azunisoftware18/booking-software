@@ -29,8 +29,7 @@ export const getEntryFeeTicketSummary = (booking, ticketTypes) => {
   if (!typeCounts.size && Array.isArray(booking.ticketPayload)) {
     for (const item of booking.ticketPayload) {
       const ticketType = ticketTypes.find(
-        (type) =>
-          String(type.id || type._id) === String(item.typeId),
+        (type) => String(type.id || type._id) === String(item.typeId),
       );
       if (ticketType?.name) {
         typeCounts.set(
@@ -42,9 +41,8 @@ export const getEntryFeeTicketSummary = (booking, ticketTypes) => {
   }
 
   return (
-    Array.from(typeCounts, ([name, quantity]) => `${name} `).join(
-      ", ",
-    ) || "Entry Fee"
+    Array.from(typeCounts, ([name, quantity]) => `${name} `).join(", ") ||
+    "Entry Fee"
   );
 };
 
@@ -150,9 +148,7 @@ export default function BookingTable({
       // =====================================================
 
       const bookingDate =
-        item.slotDateTime?.split("T")[0] ||
-        item.createdAt?.split("T")[0] ||
-        "";
+        item.slotDateTime?.split("T")[0] || item.createdAt?.split("T")[0] || "";
       const matchesDate = !dateFilter || bookingDate === dateFilter;
 
       // =====================================================
@@ -260,216 +256,229 @@ export default function BookingTable({
   // RENDER
   // =========================================================
 
-return (
-  <div className="w-full overflow-x-auto rounded-xl border border-slate-200 bg-white">
-
-    {/* FILTERS OUTSIDE TABLE */}
-    <div className="w-full border-b border-slate-100 bg-white p-4">
-      <div className="flex flex-wrap items-center gap-3">
-
-        {/* Date Filter */}
-        <div className="relative">
-          <input
-            type="date"
-            value={dateFilter}
-            onChange={(e) => setDateFilter(e.target.value)}
-            className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none transition-all cursor-pointer"
-            title="Filter by booking date"
-          />
-        </div>
-
-        {/* Status Filter */}
-        <select
-          value={statusFilter}
-          onChange={(e) => setStatusFilter(e.target.value)}
-          className="px-3 py-2 text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none bg-white min-w-35 cursor-pointer"
-        >
-          <option value="">All Status</option>
-
-          {statusOptions.map((status) => (
-            <option key={status} value={status}>
-              {status}
-            </option>
-          ))}
-        </select>
-
-        {/* Active Filters */}
-        {hasActiveFilters && (
-          <div className="flex items-center gap-2">
-
-            <div className="flex items-center gap-1.5 px-3 py-2 bg-blue-50 text-blue-700 rounded-lg text-xs font-medium">
-              <Filter className="w-3 h-3" />
-              Filters active
-            </div>
-
-            <button
-              type="button"
-              onClick={clearAllFilters}
-              className="inline-flex items-center gap-1 px-3 py-2 text-sm text-red-600 hover:bg-red-50 rounded-lg transition-colors font-medium"
-            >
-              <XCircle className="w-4 h-4" />
-              Clear All
-            </button>
-
+  return (
+    <div className="w-full overflow-x-auto rounded-xl border border-slate-200 bg-white">
+      {/* FILTERS OUTSIDE TABLE */}
+      <div className="w-full border-b border-slate-100 bg-white p-4">
+        <div className="flex flex-wrap items-center gap-3">
+          {/* Date Filter */}
+          <div className="relative">
+            <input
+              type="date"
+              value={dateFilter}
+              onChange={(e) => setDateFilter(e.target.value)}
+              className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none transition-all cursor-pointer"
+              title="Filter by booking date"
+            />
           </div>
-        )}
 
+          {/* Status Filter */}
+          <select
+            value={statusFilter}
+            onChange={(e) => setStatusFilter(e.target.value)}
+            className="px-3 py-2 text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none bg-white min-w-35 cursor-pointer"
+          >
+            <option value="">All Status</option>
+
+            {statusOptions.map((status) => (
+              <option key={status} value={status}>
+                {status}
+              </option>
+            ))}
+          </select>
+
+          {/* Entries Per Page */}
+          <div className="flex items-center gap-2">
+            <span className="text-sm text-slate-600 whitespace-nowrap">
+              Show Entries
+            </span>
+
+            <select
+              value={paginationProps?.itemsPerPage || 10}
+              onChange={(e) =>
+                paginationProps?.onItemsPerPageChange?.(e.target.value)
+              }
+              className="px-3 py-2 text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none bg-white cursor-pointer"
+            >
+              <option value={10}>10</option>
+              <option value={50}>50</option>
+              <option value={100}>100</option>
+              <option value={200}>200</option>
+            </select>
+
+            {/* <span className="text-sm text-slate-600 whitespace-nowrap">
+              Entries
+            </span> */}
+          </div>
+
+          {/* Active Filters */}
+          {hasActiveFilters && (
+            <div className="flex items-center gap-2">
+              <div className="flex items-center gap-1.5 px-3 py-2 bg-blue-50 text-blue-700 rounded-lg text-xs font-medium">
+                <Filter className="w-3 h-3" />
+                Filters active
+              </div>
+
+              <button
+                type="button"
+                onClick={clearAllFilters}
+                className="inline-flex items-center gap-1 px-3 py-2 text-sm text-red-600 hover:bg-red-50 rounded-lg transition-colors font-medium"
+              >
+                <XCircle className="w-4 h-4" />
+                Clear All
+              </button>
+            </div>
+          )}
+        </div>
+      </div>
+
+      {/* TABLE */}
+      <div className="w-full">
+        <TableShell
+          title="Bookings"
+          subtitle={`${filteredData.length} total bookings${
+            hasActiveFilters ? " (filtered)" : ""
+          }`}
+          searchProps={{
+            value: search,
+            onChange: (e) => setSearch(e.target.value),
+            onClear: () => setSearch(""),
+            placeholder: "Search name, email or place...",
+          }}
+          paginationProps={paginationProps}
+        >
+          <TableHead columns={columns} />
+
+          <TableBody>
+            {isLoading ? (
+              <TableLoader rows={7} />
+            ) : data.length === 0 ? (
+              <TableEmpty
+                colSpan={columns.length}
+                message={
+                  hasActiveFilters
+                    ? "No bookings match your filters"
+                    : "No bookings found"
+                }
+              />
+            ) : (
+              data.map((booking) => (
+                <TableRow
+                  key={booking.id}
+                  renderActions={() => (
+                    <ActionMenu
+                      items={[
+                        {
+                          label: "View Details",
+                          icon: Eye,
+                          onClick: () => onView?.(booking),
+                        },
+                        ...(onRefund &&
+                        booking.bookingType === "ANNEXURE" &&
+                        booking.status === "PAID"
+                          ? [
+                              {
+                                label: "Process Refund",
+                                icon: RotateCcw,
+                                onClick: () => onRefund(booking),
+                              },
+                            ]
+                          : []),
+                        // {
+                        //   label: "Cancel Booking",
+                        //   icon: XCircle,
+                        //   danger: true,
+                        //   onClick: () => onCancel?.(booking),
+                        //   disabled:
+                        //     booking.status === "CANCELLED" ||
+                        //     booking.status === "FAILED",
+                        // },
+                      ]}
+                    />
+                  )}
+                >
+                  {/* Phone */}
+                  <td className="px-4 py-3 text-slate-600 md:px-6 md:py-4">
+                    {booking.id.slice(-12).toUpperCase()}
+                  </td>
+                  <td className="px-4 py-3 text-slate-600 md:px-6 md:py-4">
+                    {booking.phone || "N/A"}
+                  </td>
+
+                  {/* Booking Type */}
+                  <td className="px-4 py-3 text-slate-700 md:px-6 md:py-4">
+                    {getBookingTypeLabel(booking, bookingTypeOptions)}
+                  </td>
+
+                  {/* Slot */}
+                  <td className="px-4 py-3 text-slate-500 md:px-6 md:py-4">
+                    <div className="flex flex-col">
+                      <span className="text-sm">
+                        {booking.slotDateTime?.split("T")[0] || "N/A"}
+                      </span>
+
+                      <span className="text-xs text-slate-400">
+                        {booking.slotDateTime?.split("T")[1]?.slice(0, 5) ||
+                          "N/A"}
+                      </span>
+                    </div>
+                  </td>
+
+                  {/* Total Tickets */}
+                  <td className="px-4 py-3 text-slate-600 text-center md:px-6 md:py-4">
+                    {booking.totalSeats || 0}
+                  </td>
+
+                  {/* Amount */}
+                  <td className="px-4 py-3 font-semibold text-slate-800 md:px-6 md:py-4">
+                    ₹{booking.totalAmount?.toLocaleString() || 0}
+                  </td>
+
+                  {/* Transaction ID */}
+                  <td className="px-4 py-3 text-xs font-mono text-slate-500 md:px-6 md:py-4">
+                    <span className="break-all max-w-35 inline-block">
+                      {booking.txnId || "N/A"}
+                    </span>
+                  </td>
+
+                  {/* Payment ID */}
+                  <td className="px-4 py-3 text-xs font-mono text-slate-500 md:px-6 md:py-4">
+                    <span className="break-all max-w-35 inline-block">
+                      {booking.paymentId || "N/A"}
+                    </span>
+                  </td>
+
+                  {/* Status */}
+                  <td className="px-4 py-3 md:px-6 md:py-4">
+                    <StatusBadge status={booking.status} />
+                  </td>
+
+                  {/* Created */}
+                  <td className="px-4 py-3 text-slate-500 text-sm md:px-6 md:py-4 whitespace-nowrap">
+                    {booking.createdAt
+                      ? new Date(booking.createdAt).toLocaleDateString(
+                          "en-IN",
+                          {
+                            day: "numeric",
+                            month: "short",
+                            year: "numeric",
+                          },
+                        )
+                      : "N/A"}
+                  </td>
+
+                  {/* Payment Method */}
+                  <td className="px-4 py-3 md:px-6 md:py-4">
+                    <span className="inline-flex px-2 py-1 rounded-md text-[11px] font-medium bg-green-50 text-green-700 border border-green-100 whitespace-nowrap">
+                      {booking.paymentMethod || "CASH"}
+                    </span>
+                  </td>
+                </TableRow>
+              ))
+            )}
+          </TableBody>
+        </TableShell>
       </div>
     </div>
-
-    {/* TABLE */}
-    <div className="w-full">
-      <TableShell
-        title="Bookings"
-        subtitle={`${filteredData.length} total bookings${
-          hasActiveFilters ? " (filtered)" : ""
-        }`}
-        searchProps={{
-          value: search,
-          onChange: (e) => setSearch(e.target.value),
-          onClear: () => setSearch(""),
-          placeholder: "Search name, email or place...",
-        }}
-        paginationProps={paginationProps}
-      >
-
-        <TableHead columns={columns} />
-
-        <TableBody>
-
-          {isLoading ? (
-            <TableLoader rows={7} />
-          ) : data.length === 0 ? (
-            <TableEmpty
-              colSpan={columns.length}
-              message={
-                hasActiveFilters
-                  ? "No bookings match your filters"
-                  : "No bookings found"
-              }
-            />
-          ) : (
-            data.map((booking) => (
-              <TableRow
-                key={booking.id}
-                renderActions={() => (
-                  <ActionMenu
-                    items={[
-                      {
-                        label: "View Details",
-                        icon: Eye,
-                        onClick: () => onView?.(booking),
-                      },
-                      ...(onRefund &&
-                      booking.bookingType === "ANNEXURE" &&
-                      booking.status === "PAID"
-                        ? [
-                            {
-                              label: "Process Refund",
-                              icon: RotateCcw,
-                              onClick: () => onRefund(booking),
-                            },
-                          ]
-                        : []),
-                      // {
-                      //   label: "Cancel Booking",
-                      //   icon: XCircle,
-                      //   danger: true,
-                      //   onClick: () => onCancel?.(booking),
-                      //   disabled:
-                      //     booking.status === "CANCELLED" ||
-                      //     booking.status === "FAILED",
-                      // },
-                    ]}
-                  />
-                )}
-              >
-
-                {/* Phone */}
-                <td className="px-4 py-3 text-slate-600 md:px-6 md:py-4">
-                  {booking.id.slice(-12).toUpperCase()}
-                </td>
-                <td className="px-4 py-3 text-slate-600 md:px-6 md:py-4">
-                  {booking.phone || "N/A"}
-                </td>
-
-                {/* Booking Type */}
-                <td className="px-4 py-3 text-slate-700 md:px-6 md:py-4">
-                  {getBookingTypeLabel(booking, bookingTypeOptions)}
-                </td>
-
-                {/* Slot */}
-                <td className="px-4 py-3 text-slate-500 md:px-6 md:py-4">
-                  <div className="flex flex-col">
-                    <span className="text-sm">
-                      {booking.slotDateTime?.split("T")[0] || "N/A"}
-                    </span>
-
-                    <span className="text-xs text-slate-400">
-                      {booking.slotDateTime
-                        ?.split("T")[1]
-                        ?.slice(0, 5) || "N/A"}
-                    </span>
-                  </div>
-                </td>
-
-                {/* Total Tickets */}
-                <td className="px-4 py-3 text-slate-600 text-center md:px-6 md:py-4">
-                  {booking.totalSeats || 0}
-                </td>
-
-                {/* Amount */}
-                <td className="px-4 py-3 font-semibold text-slate-800 md:px-6 md:py-4">
-                  ₹{booking.totalAmount?.toLocaleString() || 0}
-                </td>
-
-                {/* Transaction ID */}
-                <td className="px-4 py-3 text-xs font-mono text-slate-500 md:px-6 md:py-4">
-                  <span className="break-all max-w-35 inline-block">
-                    {booking.txnId || "N/A"}
-                  </span>
-                </td>
-
-                {/* Payment ID */}
-                <td className="px-4 py-3 text-xs font-mono text-slate-500 md:px-6 md:py-4">
-                  <span className="break-all max-w-35 inline-block">
-                    {booking.paymentId || "N/A"}
-                  </span>
-                </td>
-
-                {/* Status */}
-                <td className="px-4 py-3 md:px-6 md:py-4">
-                  <StatusBadge status={booking.status} />
-                </td>
-
-                
-
-                {/* Created */}
-                <td className="px-4 py-3 text-slate-500 text-sm md:px-6 md:py-4 whitespace-nowrap">
-                  {booking.createdAt
-                    ? new Date(booking.createdAt).toLocaleDateString("en-IN", {
-                        day: "numeric",
-                        month: "short",
-                        year: "numeric",
-                      })
-                    : "N/A"}
-                </td>
-
-                {/* Payment Method */}
-                <td className="px-4 py-3 md:px-6 md:py-4">
-                  <span className="inline-flex px-2 py-1 rounded-md text-[11px] font-medium bg-green-50 text-green-700 border border-green-100 whitespace-nowrap">
-                    {booking.paymentMethod || "CASH"}
-                  </span>
-                </td>
-
-              </TableRow>
-            ))
-          )}
-
-        </TableBody>
-
-      </TableShell>
-    </div>
-  </div>
-);
+  );
 }

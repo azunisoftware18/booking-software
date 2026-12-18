@@ -37,7 +37,7 @@ const indiaTimeFormatter = new Intl.DateTimeFormat("en-IN", {
 
 class TicketService {
   static getPaymentReference(booking) {
-    return booking?.paymentId || booking?.txnId || "—";
+    return booking?.paymentId || "N/A";
   }
 
   static async getAllTickets() {
@@ -288,337 +288,540 @@ class TicketService {
       .join(", ");
 
     if (isEntryFeeBooking) {
-      for (let i = 0; i < ticketsToPrint.length; i++) {
-        if (i > 0) {
-          doc.addPage({
-            size: format === "a4" ? "A4" : thermalPageSize,
-            margin: 0,
-          });
-        }
+  // Combine all entry fee tickets into one ticket.
+  const combinedQuantity = ticketsToPrint.reduce(
+    (total, item) => total + Number(item.quantity || 1),
+    0
+  );
 
-        TicketService._drawEntryFeeTicket(doc, {
-          booking,
-          ticket: ticketsToPrint[i].ticket,
-          quantity: ticketsToPrint[i].quantity,
-          ticketSummary:
-            entryFeeTicketGroups.length > 1
-              ? entryFeeTicketGroups
-                  .map(
-                    ({ ticket, quantity }) =>
-                      `${ticket.type?.name || "Entry Fee"} x ${quantity}`,
-                  )
-                  .join(" | ")
-              : null,
-          qrImage: qrImages[i],
-          formattedDate,
-          formattedTime,
-          index: i,
-          total: ticketsToPrint.length,
-          cardY: format === "a4" ? 24 : 8,
-          cardHeight: doc.page.height - (format === "a4" ? 48 : 16),
-          colors,
-          format,
-        });
-      }
-    } else {
-      for (let i = 0; i < ticketsToPrint.length; i++) {
-        if (i > 0) doc.addPage();
+  // Use the first ticket for the combined entry fee ticket.
+  const firstTicket = ticketsToPrint[0];
 
-        TicketService._drawTicketPage(doc, {
-          booking,
-          ticket: ticketsToPrint[i],
-          tickets: booking.tickets,
-          qrImage: qrImages[i],
-          formattedDate,
-          formattedTime,
-          colors,
-          gstBreakdown,
-          index: i,
-          total: ticketsToPrint.length,
-          isGroupBooking,
-        });
-      }
-    }
-
-    doc.end();
-    return pdfPromise;
-  }
-
-  static async generateAnnexureRefundPDF(booking) {
-    if (!booking.refundDetails?.items?.length || !booking.refundedAt) {
-      throw ApiError.notFound("Refund receipt not found");
-    }
-
-    const doc = new PDFDocument({ margin: 0, size: "A4" });
-    const buffers = [];
-    doc.on("data", (buffer) => buffers.push(buffer));
-    const pdfPromise = new Promise((resolve) =>
-      doc.on("end", () => resolve(Buffer.concat(buffers)))
-    );
-    const pageWidth = doc.page.width;
-    const pageHeight = doc.page.height;
-    const margin = 42;
-    const width = pageWidth - margin * 2;
-    const colors = {
-      navy: "#0b2149",
-      brown: "#994113",
-      muted: "#64748b",
-      text: "#333333",
-      border: "#e2e8f0",
-      background: "#f8fafc",
-      cream: "#f8f5ef",
-    };
-    const refundVenueNames = [
-      ...new Set(
-        (booking.refundDetails.items || [])
-          .map((item) => item.placeName)
-          .filter(Boolean)
-      ),
-    ];
-    let cursorY = 0;
-
-    const drawHeader = () => {
-      const logoPath = getTicketLogoPath();
-      if (logoPath) {
-        doc.image(logoPath, (pageWidth - 155) / 2, 12, {
-          fit: [155, 60],
-          align: "center",
-          valign: "center",
-        });
-      }
-      doc
-        .font("Helvetica-Bold")
-        .fontSize(15)
-        .fillColor(colors.navy)
-        .text("Annexure Refund Receipt", margin, 72, {
-          width,
-          align: "center",
-        });
-      doc
-        .font("Helvetica")
-        .fontSize(9)
-        .fillColor(colors.muted)
-        .text(`Location: ${booking.location?.name || "—"}`, margin, 98, {
-          width,
-          align: "center",
-        });
-      cursorY = 132;
-    };
-
-    drawHeader();
-    doc
-      .roundedRect(margin, cursorY, width, 112, 8)
-      .fillAndStroke(colors.background, colors.border);
-    doc
-      .font("Helvetica-Bold")
-      .fontSize(11)
-      .fillColor(colors.navy)
-      .text("Booking and refund details", margin + 14, cursorY + 12);
-
-    const detailRows = [
-      [`Booking ID: ${booking.id}`, `Phone: ${booking.phone || "—"}`],
-      [
-        `Payment method: ${booking.paymentMethod || "—"}`,
-        `Status: ${booking.status || "—"}`,
-      ],
-      [
-        `Original payment: Rs ${Number(booking.totalAmount || 0).toFixed(2)}`,
-        `Refund date: ${new Date(booking.refundedAt).toLocaleString("en-IN")}`,
-      ],
-      [
-        `Venue: ${refundVenueNames.join(", ") || "—"}`,
-        `Venue contact: ${booking.location?.contactNumber || booking.location?.email || "—"}`,
-      ],
-    ];
-    detailRows.forEach(([left, right], index) => {
-      doc
-        .font("Helvetica")
-        .fontSize(9)
-        .fillColor(colors.text)
-        .text(left, margin + 14, cursorY + 34 + index * 17, {
-          width: width / 2 - 20,
-          ellipsis: true,
-        })
-        .text(right, margin + width / 2, cursorY + 34 + index * 17, {
-          width: width / 2 - 14,
-          ellipsis: true,
-        });
+  if (firstTicket) {
+    TicketService._drawEntryFeeTicket(doc, {
+      booking,
+      ticket: firstTicket.ticket,
+      quantity: combinedQuantity,
+      ticketSummary:
+        entryFeeTicketGroups.length > 1
+          ? entryFeeTicketGroups
+              .map(
+                ({ ticket, quantity }) =>
+                  `${ticket.type?.name || "Entry Fee"} x ${quantity}`
+              )
+              .join(" | ")
+          : null,
+      qrImage: qrImages[0],
+      formattedDate,
+      formattedTime,
+      index: 0,
+      total: 1,
+      cardY: format === "a4" ? 24 : 8,
+      cardHeight: doc.page.height - (format === "a4" ? 48 : 16),
+      colors,
+      format,
     });
-    cursorY += 130;
-
-    doc
-      .font("Helvetica-Bold")
-      .fontSize(12)
-      .fillColor(colors.navy)
-      .text("Refund calculation", margin, cursorY);
-    cursorY += 22;
-
-    for (const item of booking.refundDetails.items) {
-      const cardHeight = 205;
-      if (cursorY + cardHeight > pageHeight - margin) {
-        doc.addPage();
-        drawHeader();
-        doc
-          .font("Helvetica-Bold")
-          .fontSize(12)
-          .fillColor(colors.navy)
-          .text("Refund calculation (continued)", margin, cursorY);
-        cursorY += 22;
-      }
-
-      doc
-        .roundedRect(margin, cursorY, width, cardHeight, 8)
-        .fillAndStroke(colors.cream, "#b8860b");
-      doc
-        .font("Helvetica-Bold")
-        .fontSize(10)
-        .fillColor(colors.navy)
-        .text(
-          `${item.annexure || "Annexure"} - ${item.annexureOption || "Option"}: ${item.placeName}`,
-          margin + 12,
-          cursorY + 10,
-          { width: width - 24, ellipsis: true }
-        );
-      const firstDate = item.dates?.[0]
-        ? new Date(item.dates[0]).toLocaleDateString("en-IN")
-        : "—";
-      const lastDate = item.dates?.length
-        ? new Date(item.dates[item.dates.length - 1]).toLocaleDateString(
-            "en-IN"
-          )
-        : firstDate;
-      const bookingDetails =
-        item.durationHours != null
-          ? `${item.durationHours} hours · ${item.days} ${item.days === 1 ? "day" : "days"}`
-          : `${item.persons} persons · ${item.students} students · ${item.days} ${item.days === 1 ? "day" : "days"}`;
-      doc
-        .font("Helvetica")
-        .fontSize(7)
-        .fillColor(colors.muted)
-        .text(
-          `Dates: ${firstDate}${lastDate !== firstDate ? ` to ${lastDate}` : ""} · ${bookingDetails}`,
-          margin + 12,
-          cursorY + 27,
-          { width: width - 24, ellipsis: true }
-        );
-
-      const electricityRatePerUnit =
-        item.electricityRatePerUnit || ELECTRICITY_RATE_PER_UNIT;
-      const electricityUnits =
-        item.electricityUnits ??
-        item.electricityCharge / electricityRatePerUnit;
-      const damageCoveredByDeposit =
-        item.damageCoveredByDeposit ??
-        Math.min(item.securityDepositHeld, item.damageDeduction);
-      const damageCollection =
-        item.damageCollection ??
-        Math.max(0, item.damageDeduction - item.securityDepositHeld);
-      const depositAfterDamage = Math.max(
-        0,
-        item.securityDepositHeld - item.damageDeduction
-      );
-      const electricityOverageFromDeposit =
-        item.electricityOverageFromDeposit ??
-        Math.min(depositAfterDamage, item.electricityOverage);
-      const electricityCollection =
-        item.electricityCollection ??
-        Math.max(0, item.electricityOverage - depositAfterDamage);
-      const rows = [
-        ["Venue charges (not refunded)", item.venueCharges],
-        ["Security deposit held", item.securityDepositHeld],
-        ["Damage assessed", item.damageDeduction],
-        ["Damage covered by security deposit", -damageCoveredByDeposit],
-        ["Damage amount to collect", damageCollection],
-        [
-          `Electricity consumed (${electricityUnits} units x Rs ${electricityRatePerUnit}/unit)`,
-          -item.electricityCharge,
-        ],
-        [
-          "Electricity overage settled from deposit",
-          -electricityOverageFromDeposit,
-        ],
-        ["Electricity amount to collect", electricityCollection],
-        ["Security deposit refunded", item.securityDepositRefund],
-        ["Electricity held", item.electricityHeld],
-        ["Electricity refunded", item.electricityRefund],
-      ];
-      rows.forEach(([label, amount], index) => {
-        const y = cursorY + 39 + index * 14;
-        doc
-          .font("Helvetica")
-          .fontSize(8)
-          .fillColor(colors.text)
-          .text(label, margin + 12, y);
-        doc
-          .font("Helvetica")
-          .fontSize(8)
-          .fillColor(colors.text)
-          .text(`Rs ${Number(amount).toFixed(2)}`, margin + 12, y, {
-            width: width - 24,
-            align: "right",
-          });
-      });
-      cursorY += cardHeight + 10;
-    }
-
-    if (cursorY + 72 > pageHeight - margin) {
-      doc.addPage();
-      drawHeader();
-    }
-    doc
-      .roundedRect(margin, cursorY, width, 68, 8)
-      .fillAndStroke("#fff7ed", "#fed7aa");
-    doc
-      .font("Helvetica-Bold")
-      .fontSize(12)
-      .fillColor(colors.brown)
-      .text(
-        `Total refund: Rs ${Number(booking.refundAmount).toLocaleString(
-          "en-IN",
-          {
-            minimumFractionDigits: 2,
-            maximumFractionDigits: 2,
-          }
-        )}`,
-        margin + 14,
-        cursorY + 12,
-        { width: width - 28, align: "right" }
-      );
-    doc
-      .font("Helvetica-Bold")
-      .fontSize(12)
-      .fillColor(colors.brown)
-      .text(
-        `Total amount to collect: Rs ${Number(
-          booking.refundDetails.collectionAmount ??
-            booking.refundDetails.items.reduce((total, item) => {
-              const damageCollection =
-                item.damageCollection ??
-                Math.max(0, item.damageDeduction - item.securityDepositHeld);
-              const depositAfterDamage = Math.max(
-                0,
-                item.securityDepositHeld - item.damageDeduction
-              );
-              const electricityOverage =
-                item.electricityOverage ??
-                Math.max(0, item.electricityCharge - item.electricityHeld);
-              const electricityCollection =
-                item.electricityCollection ??
-                Math.max(0, electricityOverage - depositAfterDamage);
-              return total + damageCollection + electricityCollection;
-            }, 0)
-        ).toLocaleString("en-IN", {
-          minimumFractionDigits: 2,
-          maximumFractionDigits: 2,
-        })}`,
-        margin + 14,
-        cursorY + 38,
-        { width: width - 28, align: "right" }
-      );
-
-    doc.end();
-    return pdfPromise;
   }
+} else {
+  // Existing flow for optional activities and other bookings.
+  for (let i = 0; i < ticketsToPrint.length; i++) {
+    if (i > 0) {
+      doc.addPage();
+    }
+
+    TicketService._drawTicketPage(doc, {
+      booking,
+      ticket: ticketsToPrint[i],
+      tickets: booking.tickets,
+      qrImage: qrImages[i],
+      formattedDate,
+      formattedTime,
+      colors,
+      gstBreakdown,
+      index: i,
+      total: ticketsToPrint.length,
+      isGroupBooking,
+    });
+  }
+}
+
+doc.end();
+return pdfPromise;
+  }
+
+
+static async generateAnnexureRefundPDF(booking) {
+  const receiptHeight = await TicketService._renderAnnexureRefundPDF(
+    booking,
+    { measureOnly: true },
+  );
+  return TicketService._renderAnnexureRefundPDF(booking, {
+    pageHeight: receiptHeight,
+  });
+}
+
+static async _renderAnnexureRefundPDF(
+  booking,
+  { measureOnly = false, pageHeight } = {},
+) {
+  if (!booking.refundDetails?.items?.length || !booking.refundedAt) {
+    throw ApiError.notFound("Refund receipt not found");
+  }
+
+  // 72mm thermal paper
+  const pageWidth = (72 * 72) / 25.4;
+  const margin = 10;
+  const contentWidth = pageWidth - margin * 2;
+
+  const colors = {
+    navy: "#0b2149",
+    brown: "#994113",
+    muted: "#64748b",
+    text: "#333333",
+    border: "#999999",
+  };
+
+  const items = booking.refundDetails.items;
+
+  const formatAmount = (amount) =>
+    `Rs ${Number(amount ?? 0).toFixed(2)}`;
+
+  const formatDate = (date) => {
+    if (!date) return "—";
+
+    const parsed = new Date(date);
+
+    return Number.isNaN(parsed.getTime())
+      ? "—"
+      : parsed.toLocaleDateString("en-IN", {
+          day: "2-digit",
+          month: "2-digit",
+          year: "numeric",
+          timeZone: "UTC",
+        });
+  };
+
+  const refundVenueNames = [
+    ...new Set(items.map((item) => item.placeName).filter(Boolean)),
+  ];
+
+  const doc = new PDFDocument({
+    margin: 0,
+    size: [pageWidth, measureOnly ? 10000 : pageHeight],
+  });
+
+  const buffers = [];
+  let cursorY = 10;
+
+  doc.on("data", (buffer) => {
+    if (!measureOnly) buffers.push(buffer);
+  });
+
+  const pdfPromise = new Promise((resolve, reject) => {
+    doc.on("end", () =>
+      resolve(measureOnly ? cursorY + margin : Buffer.concat(buffers)),
+    );
+    doc.on("error", reject);
+  });
+
+  const drawLine = () => {
+    doc
+      .moveTo(margin, cursorY)
+      .lineTo(pageWidth - margin, cursorY)
+      .lineWidth(0.6)
+      .strokeColor(colors.border)
+      .stroke();
+
+    cursorY += 8;
+  };
+
+  const writeText = (value, options = {}) => {
+    const {
+      font = "Helvetica-Bold",
+      fontSize = 8,
+      color = colors.text,
+      align = "left",
+      gap = 3,
+    } = options;
+
+    const text = String(value ?? "—");
+
+    doc.font(font).fontSize(fontSize).fillColor(color);
+
+    const height = doc.heightOfString(text, {
+      width: contentWidth,
+      lineGap: 1,
+      align,
+    });
+
+    doc.text(text, margin, cursorY, {
+      width: contentWidth,
+      lineGap: 1,
+      align,
+    });
+
+    cursorY += height + gap;
+  };
+
+  const writeField = (label, value) => {
+    writeText(label.toUpperCase(), {
+      fontSize: 6.5,
+      color: colors.muted,
+      gap: 1,
+    });
+
+    writeText(
+      value === null || value === undefined || value === ""
+        ? "—"
+        : value,
+      {
+        font: "Helvetica-Bold",
+        fontSize: 8,
+        color: colors.text,
+        gap: 5,
+      }
+    );
+  };
+
+  const writeAmountRow = (label, amount) => {
+    const labelWidth = contentWidth - 57;
+
+    doc.font("Helvetica-Bold").fontSize(7);
+
+    const labelHeight = doc.heightOfString(String(label), {
+      width: labelWidth,
+      lineGap: 1,
+    });
+
+    const rowHeight = Math.max(11, labelHeight);
+
+    doc
+      .font("Helvetica-Bold")
+      .fontSize(7)
+      .fillColor(colors.text)
+      .text(String(label), margin, cursorY, {
+        width: labelWidth,
+        lineGap: 1,
+      });
+
+    doc
+      .font("Helvetica-Bold")
+      .fontSize(7)
+      .fillColor(colors.text)
+      .text(formatAmount(amount), margin, cursorY, {
+        width: contentWidth,
+        align: "right",
+      });
+
+    cursorY += rowHeight + 4;
+  };
+
+  // HEADER
+  const logoPath = getTicketLogoPath();
+
+  if (logoPath) {
+    doc.image(logoPath, (pageWidth - 115) / 2, cursorY, {
+      fit: [115, 42],
+      align: "center",
+      valign: "center",
+    });
+
+    cursorY += 48;
+  }
+
+  writeText("VENUE REFUND RECEIPT", {
+    font: "Helvetica-Bold",
+    fontSize: 11,
+    color: colors.navy,
+    align: "center",
+    gap: 4,
+  });
+
+  writeText(`Location: ${booking.location?.name || "—"}`, {
+    fontSize: 7,
+    color: colors.muted,
+    align: "center",
+  });
+
+  drawLine();
+
+  // BOOKING DETAILS
+  writeText("BOOKING DETAILS", {
+    font: "Helvetica-Bold",
+    fontSize: 8,
+    color: colors.navy,
+    gap: 6,
+  });
+
+  writeField("Booking ID", booking.id);
+  writeField("Contact Number", booking.phone);
+  writeField("Payment Method", booking.paymentMethod);
+  writeField("Payment ID", TicketService.getPaymentReference(booking));
+  writeField("Status", booking.status);
+  writeField("Original Payment", formatAmount(booking.totalAmount));
+  writeField(
+    "Refund Date",
+    new Date(booking.refundedAt).toLocaleString("en-IN")
+  );
+  writeField("Venue", refundVenueNames.join(", "));
+  writeField(
+    "Venue Contact",
+    booking.location?.contactNumber ||
+      booking.location?.email ||
+      "—"
+  );
+
+  drawLine();
+
+  // REFUND CALCULATION
+  writeText("REFUND CALCULATION", {
+    font: "Helvetica-Bold",
+    fontSize: 8,
+    color: colors.navy,
+    gap: 8,
+  });
+
+  for (let index = 0; index < items.length; index++) {
+    const item = items[index];
+
+    // ITEM HEADING
+    writeText(
+      `${item.annexure || "Annexure"} - ${item.annexureOption || "Option"}`,
+      {
+        font: "Helvetica-Bold",
+        fontSize: 9,
+        color: colors.navy,
+        gap: 4,
+      }
+    );
+
+    writeField("Venue", item.placeName);
+
+    // Auditorium / program details
+    if (item.placeOrSchoolName) {
+      writeField("School / Institution", item.placeOrSchoolName);
+    }
+
+    const firstDate = item.dates?.[0]
+      ? formatDate(item.dates[0])
+      : "—";
+
+    const lastDate = item.dates?.length
+      ? formatDate(item.dates[item.dates.length - 1])
+      : firstDate;
+
+    writeField(
+      "Dates",
+      firstDate === lastDate
+        ? firstDate
+        : `${firstDate} to ${lastDate}`
+    );
+
+    const bookingDetails =
+      item.durationHours != null
+        ? `${item.durationHours} hours | ${item.days} ${
+            item.days === 1 ? "day" : "days"
+          }`
+        : `${item.persons ?? "—"} persons | ${
+            item.students ?? "—"
+          } students | ${item.days} ${
+            item.days === 1 ? "day" : "days"
+          }`;
+
+    writeField("Booking Details", bookingDetails);
+
+    if (item.durationHours != null) {
+      writeField("Address", item.programAddress);
+
+      const programType =
+        item.programType === "Others" && item.otherProgramType
+          ? `${item.programType}: ${item.otherProgramType}`
+          : item.programType;
+
+      writeField("Program Type", programType);
+      writeField("Students / Audience", item.audienceSize);
+      writeField("No. of Staff", item.staffCount);
+      // writeField("VIP Person", item.vipPersonName);
+      // writeField("VIP Person Position", item.vipPersonPosition);
+
+      writeField(
+        "Terms and Conditions",
+        item.termsAndConditionsAccepted
+          ? "Accepted"
+          : "Not accepted"
+      );
+    }
+
+    writeText("CHARGES & REFUND BREAKDOWN", {
+      font: "Helvetica-Bold",
+      fontSize: 7.5,
+      color: colors.brown,
+      gap: 5,
+    });
+
+    const electricityRatePerUnit =
+      item.electricityRatePerUnit || ELECTRICITY_RATE_PER_UNIT;
+
+    const electricityUnits =
+      item.electricityUnits ??
+      (
+        Number(electricityRatePerUnit) > 0
+          ? Number(item.electricityCharge || 0) /
+            Number(electricityRatePerUnit)
+          : 0
+      );
+
+    const damageCoveredByDeposit =
+      item.damageCoveredByDeposit ??
+      Math.min(
+        Number(item.securityDepositHeld || 0),
+        Number(item.damageDeduction || 0)
+      );
+
+    const damageCollection =
+      item.damageCollection ??
+      Math.max(
+        0,
+        Number(item.damageDeduction || 0) -
+          Number(item.securityDepositHeld || 0)
+      );
+
+    const depositAfterDamage = Math.max(
+      0,
+      Number(item.securityDepositHeld || 0) -
+        Number(item.damageDeduction || 0)
+    );
+
+    const electricityOverageFromDeposit =
+      item.electricityOverageFromDeposit ??
+      Math.min(
+        depositAfterDamage,
+        Number(item.electricityOverage || 0)
+      );
+
+    const electricityCollection =
+      item.electricityCollection ??
+      Math.max(
+        0,
+        Number(item.electricityOverage || 0) -
+          depositAfterDamage
+      );
+
+    const rows = [
+      ["Venue charges (not refunded)", item.venueCharges],
+      ["Security deposit held", item.securityDepositHeld],
+      // electricity held
+      ["Electricity held", item.electricityHeld],
+      ["Damage assessed", item.damageDeduction],
+      ["Damage covered by security deposit", -damageCoveredByDeposit],
+      ["Damage amount to collect", damageCollection],
+      [
+        `Electricity consumed (${Number(electricityUnits).toFixed(2)} units x Rs ${electricityRatePerUnit}/unit)`,
+        -item.electricityCharge,
+      ],
+      [
+        "Electricity overage settled from deposit",
+        -electricityOverageFromDeposit,
+      ],
+      ["Electricity amount to collect", electricityCollection],
+      ["Security deposit refunded", item.securityDepositRefund],
+      
+      ["Electricity refunded", item.electricityRefund],
+    ];
+
+    rows.forEach(([label, amount]) => {
+      writeAmountRow(label, amount);
+    });
+
+    if (index < items.length - 1) {
+      drawLine();
+    }
+  }
+
+  // FINAL SUMMARY
+  drawLine();
+
+  writeText("FINAL SUMMARY", {
+    font: "Helvetica-Bold",
+    fontSize: 8,
+    color: colors.navy,
+    gap: 7,
+  });
+
+  writeText(`TOTAL REFUND: ${formatAmount(booking.refundAmount)}`, {
+    font: "Helvetica-Bold",
+    fontSize: 9,
+    color: colors.brown,
+    align: "right",
+    gap: 7,
+  });
+
+  const collectionAmount = Number(
+    booking.refundDetails.collectionAmount ??
+      items.reduce((total, item) => {
+        const damageCollection =
+          item.damageCollection ??
+          Math.max(
+            0,
+            Number(item.damageDeduction || 0) -
+              Number(item.securityDepositHeld || 0)
+          );
+
+        const depositAfterDamage = Math.max(
+          0,
+          Number(item.securityDepositHeld || 0) -
+            Number(item.damageDeduction || 0)
+        );
+
+        const electricityOverage =
+          item.electricityOverage ??
+          Math.max(
+            0,
+            Number(item.electricityCharge || 0) -
+              Number(item.electricityHeld || 0)
+          );
+
+        const electricityCollection =
+          item.electricityCollection ??
+          Math.max(0, electricityOverage - depositAfterDamage);
+
+        return total + damageCollection + electricityCollection;
+      }, 0)
+  );
+
+  writeText(
+    `TOTAL AMOUNT TO COLLECT: ${formatAmount(collectionAmount)}`,
+    {
+      font: "Helvetica-Bold",
+      fontSize: 8,
+      color: colors.brown,
+      align: "right",
+      gap: 8,
+    }
+  );
+
+  drawLine();
+
+  writeText("Thank You", {
+    font: "Helvetica-Bold",
+    fontSize: 8,
+    color: colors.navy,
+    align: "center",
+    gap: 3,
+  });
+
+  writeText("Please retain this receipt for your records.", {
+    fontSize: 6.5,
+    color: colors.muted,
+    align: "center",
+    gap: 5,
+  });
+
+  doc.end();
+
+  return pdfPromise;
+}
+
 
   static _getAnnexureReceiptItems(booking) {
     const groupedItems = new Map();
@@ -843,7 +1046,14 @@ class TicketService {
       booking.txnId,
       margin + 14,
       cursorY + 124,
-      contentWidth - 28
+      columnWidth - 14
+    );
+    drawField(
+      "Payment ID",
+      TicketService.getPaymentReference(booking),
+      rightColumnX,
+      cursorY + 124,
+      columnWidth - 14
     );
     const bookedAt = new Date(booking.createdAt);
     drawField(
@@ -881,14 +1091,6 @@ class TicketService {
         });
     }
 
-    // drawField(
-    //   "Payment ID",
-    //   TicketService.getPaymentReference(booking),
-    //   margin + 14,
-    //   cursorY + 154,
-    //   contentWidth - 28
-    // );
-    
     // drawField(
     //   "Venue contact",
     //   [booking.location?.contactNumber, booking.location?.email]
@@ -1395,6 +1597,7 @@ class TicketService {
       ],
       ["Selected location", locationDetails.join(", ")],
       ["Transaction ID", booking.txnId],
+      ["Payment ID", TicketService.getPaymentReference(booking)],
       [
         "Booking date / time",
         Number.isNaN(bookedAt.getTime())
@@ -1558,8 +1761,8 @@ class TicketService {
 
       const amountRows = [
         ["Venue charges", venueCharges],
-        ["Security deposit", securityDeposit],
-        ["Electricity", electricity],
+        ["Security deposit (Refundable)", securityDeposit],
+        ["Electricity Charges (as per consume)", electricity],
         ["Option total", itemTotal],
       ];
       itemY += 2;
@@ -1982,6 +2185,23 @@ class TicketService {
       .text(`Ticket ID: ${ticket.id}`, contentX, footerY, {
         width: contentW,
       });
+    if (booking.paymentId || booking.txnId) {
+      doc
+        .font("Helvetica-Bold")
+        .fontSize(isA4 ? 8 : 6)
+        .fillColor(colors.gray)
+        .text(
+          `Payment ID: ${TicketService.getPaymentReference(booking)}`,
+          contentX,
+          footerY + (isA4 ? 14 : 9),
+          {
+            width: contentW,
+            height: isA4 ? 12 : 9,
+            lineBreak: false,
+            ellipsis: true,
+          },
+        );
+    }
   }
 
   static _drawTicketPage(
@@ -2012,11 +2232,17 @@ class TicketService {
           .map(([typeName, quantity]) => `${typeName} x ${quantity}`)
           .join(", ");
     const entryFee = isEntryFeeBooking
-      ? Number(ticket.type?.price || 0)
-      : tickets.reduce(
-          (totalAmount, item) => totalAmount + Number(item.type?.price || 0),
-          0
-        );
+  ? tickets.reduce(
+      (sum, item) =>
+        sum +
+        Number(item.type?.price || 0) *
+          Number(item.quantity || 1),
+      0
+    )
+  : tickets.reduce(
+      (sum, item) => sum + Number(item.type?.price || 0),
+      0
+    );
     const pageWidth = doc.page.width;
     const pageHeight = doc.page.height;
 
@@ -2150,6 +2376,24 @@ class TicketService {
           characterSpacing: 2,
         }
       );
+    if (booking.paymentId || booking.txnId) {
+      doc
+        .font("Helvetica-Bold")
+        .fontSize(7)
+        .fillColor(colors.jaipurDark)
+        .text(
+          `Payment ID: ${TicketService.getPaymentReference(booking)}`,
+          cardX + 20,
+          headerY + 14,
+          {
+            width: cardW - 40,
+            height: 10,
+            align: "center",
+            lineBreak: false,
+            ellipsis: true,
+          },
+        );
+    }
 
     // Header divider
     let cursorY = headerY + 28;
@@ -2230,8 +2474,7 @@ class TicketService {
     // ------------------------------------
     // VENUE + PAYMENT ID
     // ------------------------------------
-    const paymentReference = TicketService.getPaymentReference(booking);
-    const venueWidth = booking.paymentId || booking.txnId ? cardW - 250 : cardW - 80;
+    const venueWidth = cardW - 80;
 
     drawField(
       leftX,
@@ -2240,10 +2483,6 @@ class TicketService {
       booking.place?.location || "-",
       venueWidth
     );
-
-    if (booking.paymentId || booking.txnId) {
-      drawField(rightX, cursorY, "Payment ID", paymentReference);
-    }
 
     cursorY += 55;
 
@@ -2351,8 +2590,8 @@ class TicketService {
       .text(
         `Rs ${
           isEntryFeeBooking
-            ? Number(ticket.type?.price || 0).toFixed(2)
-            : Number(booking.totalAmount || 0).toFixed(2)
+  ? entryFee.toFixed(2)
+  : Number(booking.totalAmount || 0).toFixed(2)
         }`,
         leftX,
         totalAmountY

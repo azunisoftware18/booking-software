@@ -219,292 +219,354 @@ function SuccessContent() {
       maximumFractionDigits: 2,
     });
 
-  return (
-    <div className="min-h-screen w-full flex items-center justify-center px-4 py-3 bg-sandstone relative overflow-y-auto select-none">
-      <div className="w-full max-w-2xl text-center z-10 flex flex-col justify-center items-center space-y-3 sm:space-y-4">
-        <motion.div
-          initial={{ scale: 0.6, opacity: 0 }}
-          animate={{ scale: 1, opacity: 1 }}
-          transition={{ type: "spring", stiffness: 260, damping: 20 }}
-          className="flex justify-center shrink-0"
-        >
-          <div className="h-14 w-14 sm:h-16 sm:w-16 rounded-full bg-gradient-to-br from-[#1b4332] to-[#0d2117] flex items-center justify-center shadow-lg border border-gold/20 relative">
-            <CheckCheck size={32} className="text-gold" />
-          </div>
-        </motion.div>
+  
+return (
+  <div className="min-h-screen w-full bg-[#faf7ef] px-3 py-8 sm:px-5 sm:py-10">
+    <div className="mx-auto flex w-full max-w-2xl flex-col items-center gap-5">
 
-        <motion.div
-          initial={{ y: 10, opacity: 0 }}
-          animate={{ y: 0, opacity: 1 }}
-          transition={{ delay: 0.15, duration: 0.4 }}
-          className="space-y-0.5 sm:space-y-1 px-2 shrink-0"
-        >
-          <p className="text-[11px] sm:text-xs tracking-[10px] text-jaipur-dark uppercase font-extrabold font-sans">
-            Booking confromed
+      {/* Success Header */}
+      <motion.div
+        initial={{ scale: 0.7, opacity: 0 }}
+        animate={{ scale: 1, opacity: 1 }}
+        transition={{ type: "spring", stiffness: 240, damping: 18 }}
+        className="flex h-14 w-14 items-center justify-center rounded-full border border-gold/20 bg-gradient-to-br from-[#1b4332] to-[#0d2117] shadow-lg sm:h-16 sm:w-16"
+      >
+        <CheckCheck size={30} className="text-gold" />
+      </motion.div>
+
+      <motion.div
+        initial={{ y: 10, opacity: 0 }}
+        animate={{ y: 0, opacity: 1 }}
+        className="text-center"
+      >
+        <p className="text-[10px] font-extrabold uppercase tracking-[7px] text-jaipur-dark sm:text-xs sm:tracking-[9px]">
+          Booking Confirmed
+        </p>
+
+        <h1 className="mt-1 font-serif text-2xl font-bold tracking-wide text-royal-blue sm:text-4xl">
+          Reservation Complete
+        </h1>
+
+        <p className="mt-2 text-xs text-gray-500">
+          Your booking has been successfully confirmed.
+        </p>
+      </motion.div>
+
+      {/* Ticket Card */}
+      <motion.div
+        initial={{ y: 20, opacity: 0 }}
+        animate={{ y: 0, opacity: 1 }}
+        transition={{ delay: 0.15, duration: 0.4 }}
+        className="relative w-full overflow-hidden rounded-2xl border border-gold/25 bg-white shadow-[0_15px_45px_rgba(11,33,73,0.07)]"
+      >
+        {/* Inner Border */}
+        <div className="pointer-events-none absolute inset-2 rounded-xl border border-gold/10" />
+
+        {/* Ticket Header */}
+        <div className="relative px-5 pb-5 pt-7 text-center sm:px-8">
+          <p className="text-[9px] font-bold uppercase tracking-[4px] text-jaipur-dark">
+            Official Booking Ticket
           </p>
-          <h1 className="text-2xl sm:text-3xl lg:text-4xl font-serif text-royal-blue font-bold tracking-wide drop-shadow-sm">
-            Reservation Complete
-          </h1>
-        </motion.div>
 
-        <motion.div
-          initial={{ y: 20, opacity: 0 }}
-          animate={{ y: 0, opacity: 1 }}
-          transition={{
-            type: "spring",
-            stiffness: 150,
-            damping: 18,
-            delay: 0.25,
-          }}
-          className="relative w-full bg-white rounded-3xl border border-gold/25 shadow-[0_15px_40px_rgba(11,33,73,0.06)] overflow-hidden flex flex-col my-1"
-        >
-          <div className="absolute inset-2 sm:inset-2.5 border border-gold/10 rounded-2xl pointer-events-none"></div>
-          <div className="absolute inset-2.5 sm:inset-3 border border-dashed border-gold/10 rounded-2xl pointer-events-none"></div>
+          <h2 className="mt-1 break-words font-serif text-2xl font-bold text-royal-blue sm:text-3xl">
+            {booking?.bookingType === "ENTRY_FEE"
+              ? "Entry Ticket"
+              : booking?.place?.name ||
+                booking?.placeId?.name ||
+                "Booking Complete"}
+          </h2>
 
-          <div className="absolute left-0 top-[54%] -translate-x-1/2 w-6 h-6 rounded-full bg-sandstone border-r border-gold/15 z-20"></div>
-          <div className="absolute right-0 top-[54%] translate-x-1/2 w-6 h-6 rounded-full bg-sandstone border-l border-gold/15 z-20"></div>
+          <p className="mt-1 text-xs font-medium text-gray-500">
+            {booking?.place?.location || "Jaipur, Rajasthan"}
+          </p>
+        </div>
 
-          <div className="p-4 sm:p-6 pb-3 sm:pb-4 text-center space-y-1 sm:space-y-2">
-            <div className="space-y-0.5">
-              <span className="text-[9px] tracking-[4px] text-jaipur-dark uppercase font-bold font-sans block">
-                Official Bookinig Ticket
-              </span>
-              <h3 className="font-serif text-xl sm:text-2xl lg:text-3xl text-royal-blue font-bold tracking-wide truncate px-4">
-                {booking?.bookingType === "ENTRY_FEE"
-                  ? "Entry Ticket"
-                  : booking?.place?.name ||
-                    booking?.placeId?.name ||
-                    "Booking Complete"}
-              </h3>
-              <p className="text-[11px] sm:text-xs font-sans text-gray-400 font-semibold tracking-wide">
-                {booking?.place?.location || "Jaipur, Rajasthan"}
-              </p>
-              {/* <p className="mt-1 text-[10px] sm:text-xs font-sans text-gray-500">
-                Contact: {booking?.location?.contactNumber || booking?.phone || "-"}
-                {booking?.location?.email || booking?.email
-                  ? ` · ${booking?.location?.email || booking?.email}`
-                  : ""}
-              </p> */}
-            </div>
+        <div className="mx-5 border-t border-gold/15 sm:mx-8" />
 
-            <div className="h-[1px] w-24 bg-gradient-to-r from-transparent via-gold/30 to-transparent mx-auto" />
+        {/* Visit Details */}
+        <div className="grid grid-cols-1 gap-4 px-5 py-5 sm:grid-cols-2 sm:px-8">
+          <div className="min-w-0">
+            <p className="text-[10px] font-semibold uppercase tracking-wider text-gray-400">
+              Date of Visit
+            </p>
+            <p className="mt-1 break-words font-serif text-sm font-bold text-royal-blue sm:text-base">
+              {formattedDate}
+            </p>
+          </div>
 
-            <div className="grid grid-cols-2 gap-y-3 sm:gap-y-4 gap-x-4 pt-1 sm:pt-2 px-4 text-left">
-              <div>
-                <span className="text-[10px] uppercase tracking-wider text-gray-400 block font-sans font-medium">
-                  Date of Visit
-                </span>
-                <span className="text-xs sm:text-base font-serif font-bold text-royal-blue tracking-wide block truncate">
-                  {formattedDate}
-                </span>
-              </div>
-              {/* <div className="text-right">
-                <span className="text-[10px] uppercase tracking-wider text-gray-400 block font-sans font-medium">
-                  Visiting Time
-                </span>
-                <span className="text-xs sm:text-base font-serif font-bold text-royal-blue tracking-wide block">
-                  {formattedTime}
-                </span>
-              </div> */}
-              <div>
-                <span className="text-[10px] uppercase tracking-wider text-gray-400 block font-sans font-medium">
-                  {booking?.bookingType === "ANNEXURE"
-                    ? "Reserved venue-days"
-                    : "Reserved seats"}
-                </span>
+          <div className="min-w-0">
+            <p className="text-[10px] font-semibold uppercase tracking-wider text-gray-400">
+              {booking?.bookingType === "ANNEXURE"
+                ? "Reserved Venue-Days"
+                : "Reserved Seats"}
+            </p>
 
-                {booking?.bookingType === "ANNEXURE" ? (
-                  <span className="text-xs sm:text-base font-serif font-bold text-royal-blue tracking-wide block truncate">
+            <p className="mt-1 font-serif text-sm font-bold text-royal-blue sm:text-base">
+              {booking?.bookingType === "ANNEXURE" ? (
+                booking?.totalSeats || "-"
+              ) : (
+                <>
+                  Visitor :
+                  <span className="ml-2 text-lg text-jaipur-dark">
                     {booking?.totalSeats || "-"}
                   </span>
-                ) : (
-                  <span className="text-xs sm:text-base font-serif font-bold text-royal-blue tracking-wide block truncate">
-                    Visitor{" "}
-                    <span className="text-jaipur-dark px-1 font-sans font-black">
-                      :
-                    </span>{" "}
-                    <span className="text-jaipur-dark text-sm sm:text-lg">
-                      {booking?.totalSeats || "-"}
-                    </span>
-                  </span>
-                )}
-              </div>
-              <div className="text-right">
-                {/* <span className="text-[10px] uppercase tracking-wider text-gray-400 block font-sans font-medium">Payment Mode</span> */}
-                {/* <span className="text-xs sm:text-base font-serif font-bold text-royal-blue tracking-wide block">Easebuzz</span> */}
-              </div>
-            </div>
-            <div className="mt-4 border-t border-gold/10 px-4 pt-3 text-left">
-              <p className="mb-2 text-[10px] font-bold uppercase tracking-wider text-gray-400">
-                Booking contact
-              </p>
-              <div className="grid grid-cols-1 gap-1 text-xs text-royal-blue sm:grid-cols-3 sm:gap-3">
-                <span className="truncate">{booking?.name || "-"}</span>
-                <span className="truncate">{booking?.phone || "-"}</span>
-                <span className="truncate">{booking?.email || "-"}</span>
-              </div>
-            </div>
-            {booking?.bookingType === "ANNEXURE" &&
-              booking.annexureItems?.length > 0 && (
-                <div className="mt-4 border-t border-gold/10 px-4 pt-3 text-left">
-                  <p className="mb-2 text-[10px] font-bold uppercase tracking-wider text-gray-400">
-                    Selected options
-                  </p>
-                  <div className="max-h-28 space-y-2 overflow-y-auto">
-                    {annexureGroups.map((item) => (
-                      <div
-                        key={item.key}
-                        className="flex justify-between gap-3 text-xs"
-                      >
-                        <span className="min-w-0 text-royal-blue">
-                          <span className="block truncate font-semibold">
-                            {item.place?.annexure}-{item.place?.annexureOption}:{" "}
-                            {item.place?.name}
-                          </span>
-                          <span className="block text-gray-500">
-                            {new Date(
-                              item.firstSlotDateTime,
-                            ).toLocaleDateString("en-IN")}
-                            {item.firstSlotDateTime !== item.lastSlotDateTime &&
-                              ` - ${new Date(item.lastSlotDateTime).toLocaleDateString("en-IN")}`}
-                            {`, ${new Date(`1970-01-01T${item.firstSlotDateTime.split("T")[1].slice(0, 5)}`).toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit", hour12: true })}`}
-                          </span>
-                          <span className="block text-gray-500">
-                            {item.durationHours != null
-                              ? `${item.durationHours} hours × ${item.slotDates.length} ${item.slotDates.length === 1 ? "day" : "days"}`
-                              : `${item.persons} persons, ${item.students} students`}
-                          </span>
-                        </span>
-                        <span className="shrink-0 font-bold text-jaipur-dark">
-                          ₹{Number(item.amount).toLocaleString("en-IN")}
-                        </span>
-                      </div>
-                    ))}
-                  </div>
-                </div>
+                </>
               )}
-            {booking?.tickets?.length > 0 && (
-              <div className="mt-4 border-t border-gold/10 px-4 pt-3 text-left">
-                <p className="mb-2 text-[10px] font-bold uppercase tracking-wider text-gray-400">
-                  Entry tickets
+            </p>
+          </div>
+        </div>
+
+        {/* Booking Contact */}
+        <div className="mx-5 border-t border-gray-100 sm:mx-8" />
+
+        <div className="px-5 py-4 sm:px-8">
+          <p className="mb-3 text-[10px] font-bold uppercase tracking-wider text-gray-400">
+            Booking Contact
+          </p>
+
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3 sm:gap-4">
+            {/* <div className="min-w-0">
+              <p className="text-[9px] uppercase text-gray-400">Name</p>
+              <p className="mt-1 break-words text-xs font-semibold text-royal-blue">
+                {booking?.name || "-"}
+              </p>
+            </div> */}
+
+            <div className="min-w-0">
+              <p className="text-[9px] uppercase text-gray-400">Phone</p>
+              <p className="mt-1 break-words text-xs font-semibold text-royal-blue">
+                {booking?.phone || "-"}
+              </p>
+            </div>
+
+            {/* <div className="min-w-0">
+              <p className="text-[9px] uppercase text-gray-400">Email</p>
+              <p className="mt-1 break-all text-xs font-semibold text-royal-blue">
+                {booking?.email || "-"}
+              </p>
+            </div> */}
+          </div>
+        </div>
+
+        {/* Annexure Options */}
+        {booking?.bookingType === "ANNEXURE" &&
+          booking.annexureItems?.length > 0 && (
+            <>
+              <div className="mx-5 border-t border-gray-100 sm:mx-8" />
+
+              <div className="px-5 py-4 sm:px-8">
+                <p className="mb-3 text-[10px] font-bold uppercase tracking-wider text-gray-400">
+                  Selected Options
                 </p>
-                <div className="space-y-2">
-                  {allTicketGroups.map((ticket) => (
+
+                <div className="space-y-4">
+                  {annexureGroups.map((item) => (
                     <div
-                      key={ticket.id || `${ticket.name}-${ticket.taxPercent}`}
-                      className="flex justify-between gap-3 text-xs"
+                      key={item.key}
+                      className="flex items-start justify-between gap-4"
                     >
-                      <span className="font-semibold text-royal-blue">
-                        {ticket.name} x {ticket.quantity}
-                      </span>
-                      <span className="shrink-0 font-bold text-jaipur-dark">
-                        ₹
-                        {(
-                          Number(ticket.price || 0) *
-                          Number(ticket.quantity || 0)
-                        ).toLocaleString("en-IN")}
-                      </span>
+                      <div className="min-w-0 flex-1">
+                        <p className="break-words text-xs font-bold text-royal-blue">
+                          {item.place?.annexure} -{" "}
+                          {item.place?.annexureOption}:{" "}
+                          {item.place?.name}
+                        </p>
+
+                        <p className="mt-1 text-[11px] leading-5 text-gray-500">
+                          {new Date(
+                            item.firstSlotDateTime
+                          ).toLocaleDateString("en-IN")}
+
+                          {item.firstSlotDateTime !==
+                            item.lastSlotDateTime &&
+                            ` - ${new Date(
+                              item.lastSlotDateTime
+                            ).toLocaleDateString("en-IN")}`}
+
+                          {item.firstSlotDateTime &&
+                            ` · ${new Date(
+                              `1970-01-01T${item.firstSlotDateTime
+                                .split("T")[1]
+                                .slice(0, 5)}`
+                            ).toLocaleTimeString("en-IN", {
+                              hour: "numeric",
+                              minute: "2-digit",
+                              hour12: true,
+                            })}`}
+                        </p>
+
+                        <p className="text-[11px] text-gray-500">
+                          {item.durationHours != null
+                            ? `${item.durationHours} hours × ${item.slotDates.length} days`
+                            : `${item.persons} persons, ${item.students} students`}
+                        </p>
+                      </div>
+
+                      <p className="shrink-0 text-xs font-bold text-jaipur-dark">
+                        ₹{Number(item.amount).toLocaleString("en-IN")}
+                      </p>
                     </div>
                   ))}
                 </div>
               </div>
-            )}
-            {booking?.bookingType !== "ANNEXURE" &&
-              ticketGstGroups.some((group) => group.taxPercent > 0) && (
-                <div className="mt-3 border-t border-gold/10 px-4 pt-3 text-left">
-                  <p className="mb-2 text-[10px] font-bold uppercase tracking-wider text-gray-400">
-                    GST breakup
-                  </p>
-                  <div className="space-y-2">
-                    {ticketGstGroups.map((group) => (
-                      <div
-                        key={group.id || `${group.name}-${group.taxPercent}`}
-                        className="text-xs text-royal-blue"
-                      >
-                        <div className="flex justify-between gap-3 font-semibold">
-                          <span className="min-w-0 truncate">
-                            {group.name} × {group.quantity}
-                          </span>
-                          <span className="shrink-0">
-                            Base ₹{formatAmount(group.base)}
-                          </span>
-                        </div>
-                        <div className="mt-1 flex justify-between gap-3 text-[11px] text-gray-500">
-                          <span>
-                            CGST {group.taxPercent / 2}% ₹
-                            {formatAmount(group.cgst)}
-                          </span>
-                          <span>
-                            SGST {group.taxPercent / 2}% ₹
-                            {formatAmount(group.sgst)}
-                          </span>
-                        </div>
-                      </div>
-                    ))}
+            </>
+          )}
+
+        {/* Entry Tickets */}
+        {booking?.tickets?.length > 0 && (
+          <>
+            <div className="mx-5 border-t border-gray-100 sm:mx-8" />
+
+            <div className="px-5 py-4 sm:px-8">
+              <p className="mb-3 text-[10px] font-bold uppercase tracking-wider text-gray-400">
+                Entry Tickets
+              </p>
+
+              <div className="space-y-3">
+                {allTicketGroups.map((ticket) => (
+                  <div
+                    key={ticket.id || `${ticket.name}-${ticket.taxPercent}`}
+                    className="flex items-center justify-between gap-4"
+                  >
+                    <p className="min-w-0 break-words text-xs font-semibold text-royal-blue">
+                      {ticket.name} × {ticket.quantity}
+                    </p>
+
+                    <p className="shrink-0 text-xs font-bold text-jaipur-dark">
+                      ₹
+                      {(
+                        Number(ticket.price || 0) *
+                        Number(ticket.quantity || 0)
+                      ).toLocaleString("en-IN")}
+                    </p>
                   </div>
+                ))}
+              </div>
+            </div>
+          </>
+        )}
+
+        {/* GST Breakup */}
+        {booking?.bookingType !== "ANNEXURE" &&
+          ticketGstGroups.some((group) => group.taxPercent > 0) && (
+            <>
+              <div className="mx-5 border-t border-gray-100 sm:mx-8" />
+
+              <div className="px-5 py-4 sm:px-8">
+                <p className="mb-3 text-[10px] font-bold uppercase tracking-wider text-gray-400">
+                  GST Breakup
+                </p>
+
+                <div className="space-y-4">
+                  {ticketGstGroups.map((group) => (
+                    <div
+                      key={group.id || `${group.name}-${group.taxPercent}`}
+                      className="space-y-2"
+                    >
+                      <div className="flex items-start justify-between gap-3">
+                        <p className="min-w-0 break-words text-xs font-semibold text-royal-blue">
+                          {group.name} × {group.quantity}
+                        </p>
+
+                        <p className="shrink-0 text-xs font-bold text-royal-blue">
+                          Base ₹{formatAmount(group.base)}
+                        </p>
+                      </div>
+
+                      <div className="flex flex-wrap justify-between gap-2 text-[11px] text-gray-500">
+                        <span>
+                          CGST {group.taxPercent / 2}%: ₹
+                          {formatAmount(group.cgst)}
+                        </span>
+
+                        <span>
+                          SGST {group.taxPercent / 2}%: ₹
+                          {formatAmount(group.sgst)}
+                        </span>
+                      </div>
+                    </div>
+                  ))}
                 </div>
-              )}
-          </div>
+              </div>
+            </>
+          )}
 
-          <div className="relative w-full px-6 my-0.5 z-10">
-            <div className="w-full border-t border-dashed border-gold/25"></div>
-          </div>
-
-          <div className="p-4 sm:p-6 py-3 sm:py-4 bg-sandstone/30 border-t border-gold/5 flex justify-between items-center px-6 sm:px-8 relative">
-            <div className="text-left space-y-0.5">
-              <span className="text-[10px] uppercase tracking-[2px] text-gray-400 block font-sans font-bold">
+        {/* Total Amount */}
+        <div className="border-t border-dashed border-gold/30 bg-[#faf7ef] px-5 py-5 sm:px-8">
+          <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+            <div>
+              <p className="text-[10px] font-bold uppercase tracking-[2px] text-gray-400">
                 Total Fare Paid
-              </span>
-              <span className="text-2xl sm:text-3xl font-serif font-black text-royal-blue tracking-wide block">
-                ₹{booking?.totalAmount || "-"}
-              </span>
+              </p>
+
+              <p className="mt-1 font-serif text-3xl font-black text-royal-blue">
+                ₹
+                {Number(booking?.totalAmount || 0).toLocaleString("en-IN", {
+                  minimumFractionDigits: 2,
+                  maximumFractionDigits: 2,
+                })}
+              </p>
             </div>
-            <div className="text-right select-none">
-              <div className="mt-1 text-[10px] sm:text-xs font-mono tracking-wider text-royal-blue/55 font-bold">
-                Payment ID: {booking?.paymentId || "-"}
+
+            <div className="min-w-0 space-y-2 sm:max-w-[55%] sm:text-right">
+              <div>
+                <p className="text-[9px] uppercase tracking-wider text-gray-400">
+                  Payment ID
+                </p>
+                <p className="break-all font-mono text-[10px] text-royal-blue/70">
+                  {booking?.paymentId || "-"}
+                </p>
               </div>
-              <div className="mt-1 text-[10px] sm:text-xs font-mono tracking-wider text-royal-blue/55 font-bold">
-                Transaction ID: {booking?.txnId || "-"}
+
+              <div>
+                <p className="text-[9px] uppercase tracking-wider text-gray-400">
+                  Transaction ID
+                </p>
+                <p className="break-all font-mono text-[10px] text-royal-blue/70">
+                  {booking?.txnId || "-"}
+                </p>
               </div>
             </div>
           </div>
-        </motion.div>
-        <motion.div
-          initial={{ y: 15, opacity: 0 }}
-          animate={{ y: 0, opacity: 1 }}
-          transition={{ delay: 0.35, duration: 0.4 }}
-          className="pt-1 max-w-xs w-full mx-auto space-y-2 shrink-0"
+        </div>
+      </motion.div>
+
+      {/* Action Buttons */}
+      <motion.div
+        initial={{ y: 15, opacity: 0 }}
+        animate={{ y: 0, opacity: 1 }}
+        transition={{ delay: 0.3 }}
+        className="w-full max-w-sm space-y-3"
+      >
+        <button
+          onClick={handleDownload}
+          className="flex w-full items-center justify-center gap-2 rounded-xl border border-gold/30 bg-gradient-to-r from-jaipur-dark to-[#994113] px-5 py-3.5 font-serif text-xs font-bold uppercase tracking-[2px] text-white shadow-md transition hover:brightness-110 active:scale-[0.99] sm:text-sm"
         >
-          <button
-            onClick={handleDownload}
-            className="w-full inline-flex items-center justify-center gap-2 bg-gradient-to-r from-jaipur-dark to-[#994113] text-xs sm:text-sm text-white font-bold font-serif tracking-[3px] uppercase py-3 rounded-xl border border-gold/30 shadow-md cursor-pointer transition-all duration-300 hover:scale-[1.01] active:scale-[0.99]"
-          >
-            Download E-Ticket
-            <Download size={14} className="text-gold animate-pulse" />
-          </button>
+          Download E-Ticket
+          <Download size={16} className="text-gold" />
+        </button>
 
-          <button
-            onClick={handlePrint}
-            className="w-full inline-flex items-center justify-center gap-2 bg-white text-jaipur-dark text-xs sm:text-sm font-bold font-serif tracking-[3px] uppercase py-3 rounded-xl border border-jaipur-dark/30 shadow-sm cursor-pointer transition-all duration-300 hover:bg-jaipur-dark hover:text-white active:scale-[0.99]"
-          >
-            Print E-Ticket
-            <Printer size={15} />
-          </button>
+        <button
+          onClick={handlePrint}
+          className="flex w-full items-center justify-center gap-2 rounded-xl border border-jaipur-dark/25 bg-white px-5 py-3.5 font-serif text-xs font-bold uppercase tracking-[2px] text-jaipur-dark shadow-sm transition hover:bg-jaipur-dark hover:text-white active:scale-[0.99] sm:text-sm"
+        >
+          Print E-Ticket
+          <Printer size={16} />
+        </button>
 
-          <button
-            onClick={() => router.push(`/book-tickets/${placeId}`)}
-            disabled={!placeId}
-            className="w-full inline-flex items-center justify-center gap-1.5 text-[11px] sm:text-xs font-bold font-serif tracking-[2px] text-royal-blue/60 hover:text-royal-blue uppercase transition-colors py-1 group cursor-pointer disabled:cursor-not-allowed disabled:opacity-50"
-          >
-            Back To Home Gateway
-            <span className="group-hover:translate-x-1 transition-transform duration-300 text-sm">
-              ⟶
-            </span>
-          </button>
-        </motion.div>
-      </div>
+        <button
+          onClick={() => router.push(`/book-tickets/${placeId}`)}
+          disabled={!placeId}
+          className="flex w-full items-center justify-center gap-2 py-2 font-serif text-xs font-bold uppercase tracking-[2px] text-royal-blue/60 transition hover:text-royal-blue disabled:opacity-40"
+        >
+          Back To Home Gateway
+          <span>⟶</span>
+        </button>
+      </motion.div>
     </div>
-  );
+  </div>
+);
+
 }
 
 export default function PaymentSuccessPage() {

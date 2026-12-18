@@ -15,6 +15,7 @@ import { usePlaces } from "@/lib/queries/usePlace";
 import { hasPermission } from "@/lib/dashboardPermissions";
 import {
   getBookingElectricityAmount,
+  getBookingRevenueAmount,
   getVenueBookingItems,
   isVenueBookingItem,
 } from "@/lib/venueBookingAmounts";
@@ -35,13 +36,6 @@ const getIndiaDateKey = (date) => {
       .map(({ type, value }) => [type, value]),
   );
   return `${parts.year}-${parts.month}-${parts.day}`;
-};
-
-const getBookingRevenueAmount = (booking) => {
-  const totalAmount = Number(booking?.totalAmount);
-  if (Number.isFinite(totalAmount) && totalAmount > 0) return totalAmount;
-
-  return Number(booking?.otherActivityElectricityAmount || 0);
 };
 
 export default function Page() {
@@ -227,7 +221,14 @@ export default function Page() {
         return;
       }
 
-      totalElectricityAmount += getBookingElectricityAmount(booking);
+      const refundElectricityAmount = (
+        booking.refundDetails?.items || []
+      ).reduce(
+        (total, item) => total + Number(item.electricityCharge || 0),
+        0,
+      );
+      totalElectricityAmount +=
+        getBookingElectricityAmount(booking) + refundElectricityAmount;
       totalElectricityUnits += Number(
         booking.otherActivityElectricityUnits || 0,
       );
@@ -713,12 +714,12 @@ export default function Page() {
                       "en-IN",
                     )}
                   </p>
-                  <p className="mt-1 text-xs font-medium text-slate-500">
+                  {/* <p className="mt-1 text-xs font-medium text-slate-500">
                     Electricity · ₹
                     {todayBookingBreakdown.venues
                       .reduce((total, venue) => total + venue.electricityAmount, 0)
                       .toLocaleString("en-IN")}
-                  </p>
+                  </p> */}
                 </div>
                 {todayBookingBreakdown.venues.length ? (
                   todayBookingBreakdown.venues.map((venue) => (
@@ -765,10 +766,10 @@ export default function Page() {
                             </p>
                           ))
                       )}
-                      <p className="mt-1 text-xs font-medium text-slate-500">
+                      {/* <p className="mt-1 text-xs font-medium text-slate-500">
                         Electricity · ₹
                         {venue.electricityAmount.toLocaleString("en-IN")}
-                      </p>
+                      </p> */}
                     </div>
                   ))
                 ) : (

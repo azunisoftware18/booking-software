@@ -231,7 +231,6 @@ class AtomPaymentService {
 
     let response;
 
-    
     try {
       response = await axios.post(
         authUrl,
@@ -292,16 +291,22 @@ class AtomPaymentService {
       );
     }
 
-    const authResponse = decryptResponse(encryptedResponse, credentials);
+    // const authResponse = decryptResponse(encryptedResponse, credentials);
+
+    const decryptedResponse = decryptResponse(encryptedResponse, credentials);
+
+    console.log("[ATOM DECRYPTED RESPONSE]", decryptedResponse);
+
+    const authResponse = decryptedResponse;
 
     if (
       String(authResponse?.responseDetails?.txnStatusCode) !== "OTS0000" ||
-      !authResponse?.atomTokenId
+      !authResponse?.atomTokenId 
     ) {
       throw new Error(
         authResponse?.responseDetails?.txnMessage ||
           authResponse?.responseDetails?.txnDescription ||
-          "ATOM could not initialize this payment"
+          "ATOM could not initialize this payment" 
       );
     }
 

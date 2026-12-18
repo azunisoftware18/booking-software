@@ -1627,327 +1627,375 @@ export default function BookingFlowRight() {
           </div>
         )}
 
-      {activeEntryFeeGroup && (
-        <div
-          className="fixed inset-0 z-2100 flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-sm"
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="entry-fee-type-title"
-        >
-          <div className="max-h-[90vh] w-full max-w-3xl overflow-y-auto rounded-2xl bg-white p-6 shadow-2xl sm:p-8">
-            <p className="text-xs font-bold uppercase tracking-[0.18em] text-[#994113]">
-              Entry fee
-            </p>
-            <h2
-              id="entry-fee-type-title"
-              className="mt-2 text-xl font-bold text-slate-900"
+      
+{activeEntryFeeGroup && (
+  <div
+    className="fixed inset-0 z-2100 flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-sm"
+    role="dialog"
+    aria-modal="true"
+    aria-labelledby="entry-fee-type-title"
+  >
+    <div className="max-h-[92vh] w-full max-w-6xl overflow-y-auto rounded-2xl bg-white p-6 shadow-2xl sm:p-8">
+      <p className="text-xs font-bold uppercase tracking-[0.18em] text-[#994113]">
+        Entry fee
+      </p>
+
+      <h2
+        id="entry-fee-type-title"
+        className="mt-2 text-xl font-bold text-slate-900"
+      >
+        Select ticket types and quantities
+      </h2>
+
+      <div className="mt-4 grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-4">
+        {activeEntryFeeGroup.entryFees.map((entryFee) => {
+          const quantity = getSelectedEntryFeeQuantity(entryFee);
+          const breakdown = getEntryFeePriceBreakdown(entryFee);
+          const { taxPercent, total: priceWithTax } = breakdown;
+
+          const isGroupQuantityInvalid =
+            entryFee.name === GROUP_STUDENT_TICKET_NAME &&
+            quantity > 0 &&
+            quantity < MIN_GROUP_STUDENT_QUANTITY;
+
+          return (
+            <div
+              key={entryFee.id}
+              className={`flex flex-col rounded-xl border p-3 transition-colors sm:p-4 ${
+                isGroupQuantityInvalid
+                  ? "border-red-500 bg-red-50 ring-2 ring-red-500/15"
+                  : quantity > 0
+                    ? "border-[#994113] bg-amber-50 ring-2 ring-[#994113]/15"
+                    : "border-slate-200"
+              }`}
             >
-              Select ticket types and quantities
-            </h2>
-            <div className="mt-5 grid gap-3">
-              {activeEntryFeeGroup.entryFees.map((entryFee) => {
-                const quantity = getSelectedEntryFeeQuantity(entryFee);
-                const breakdown = getEntryFeePriceBreakdown(entryFee);
-                const { taxPercent, total: priceWithTax } = breakdown;
-                const isGroupQuantityInvalid =
-                  entryFee.name === GROUP_STUDENT_TICKET_NAME &&
-                  quantity > 0 &&
-                  quantity < MIN_GROUP_STUDENT_QUANTITY;
-
-                return (
-                  <div
-                    key={entryFee.id}
-                    className={`flex items-center justify-between gap-4 rounded-xl border p-4 transition-colors sm:p-5 ${
-                      isGroupQuantityInvalid
-                        ? "border-red-500 bg-red-50 ring-2 ring-red-500/15"
-                        : quantity > 0
-                          ? "border-[#994113] bg-amber-50 ring-2 ring-[#994113]/15"
-                          : "border-slate-200"
-                    }`}
-                  >
-                    <label className="flex min-w-0 flex-1 cursor-pointer items-center gap-3">
-                      <input
-                        type="checkbox"
-                        disabled={isMondayClosureDay}
-                        checked={quantity > 0}
-                        onChange={(event) => {
-                          setBookingError("");
-                          setSelectedEntryFeeQuantities((current) => ({
-                            ...current,
-                            [entryFee.id]: event.target.checked ? 1 : 0,
-                          }));
-                        }}
-                        className="h-5 w-5 shrink-0 accent-[#994113]"
-                      />
-                      <span className="min-w-0">
-                        <span className="block truncate text-base font-semibold text-slate-800 sm:text-lg">
-                          {entryFee.name}
-                        </span>
-                        {entryFee.name === GROUP_STUDENT_TICKET_NAME && (
-                          <span className="mt-1 block text-xs font-medium text-slate-500">
-                            Minimum booking: {MIN_GROUP_STUDENT_QUANTITY}{" "}
-                            tickets
-                          </span>
-                        )}
-                        <span className="mt-1 block text-sm font-bold text-[#994113]">
-                          {priceWithTax === 0
-                            ? "Free"
-                            : `₹${priceWithTax.toFixed(2)}`}
-                          {taxPercent > 0 && (
-                            <span className="mt-1 block text-xs font-medium text-slate-500">
-                              GST included · Base ₹{breakdown.base.toFixed(2)} ·
-                              CGST {taxPercent / 2}% ₹
-                              {breakdown.cgst.toFixed(2)} · SGST{" "}
-                              {taxPercent / 2}% ₹{breakdown.sgst.toFixed(2)}
-                            </span>
-                          )}
-                        </span>
-                      </span>
-                    </label>
-                    <div className="shrink-0 text-right">
-                      <label className="text-xs font-medium text-slate-600">
-                        Qty
-                        <input
-                          type="number"
-                          min={0}
-                          disabled={isMondayClosureDay}
-                          value={quantity}
-                          onChange={(event) => {
-                            setBookingError("");
-                            const requestedQuantity = Number(
-                              event.target.value,
-                            );
-
-                            const requestedValue = Number.isFinite(
-                              requestedQuantity,
-                            )
-                              ? Math.max(0, Math.floor(requestedQuantity))
-                              : 0;
-
-                            setSelectedEntryFeeQuantities((current) => ({
-                              ...current,
-                              [entryFee.id]: requestedValue,
-                            }));
-                          }}
-                          className={`ml-2 w-20 rounded-lg border px-2 py-2 text-center text-base font-semibold text-slate-800 outline-none ${
-                            isGroupQuantityInvalid
-                              ? "border-red-500 focus:border-red-500 focus:ring-2 focus:ring-red-500/20"
-                              : "border-slate-300 focus:border-[#994113] focus:ring-2 focus:ring-[#994113]/20"
-                          }`}
-                        />
-                      </label>
-                      {isGroupQuantityInvalid && (
-                        <p className="mt-1 text-xs font-semibold text-red-600 animate-pulse">
-                          Minimum 10 required
-                        </p>
-                      )}
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-            {planetariumPlaces.length > 0 && (
-              <section className="mt-5 border-t border-slate-200 pt-5">
-                <div className="flex items-start justify-between gap-3">
-                  <div>
-                    <h3 className="flex items-center gap-2 text-base font-bold text-slate-800">
-                      <Ticket size={17} className="text-[#994113]" />
-                      Other activities
-                      <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-bold uppercase text-slate-500">
-                        Optional
-                      </span>
-                    </h3>
-                    <p className="mt-1 text-xs text-slate-500">
-                      Entry Fee is optional. Book activities on their own or
-                      combine them with an Entry Fee.
-                    </p>
-                  </div>
-                </div>
-                <div className="mt-3 max-h-[42vh] space-y-3 overflow-y-auto pr-1">
-                  {planetariumPlaces.map((venue) => (
-                    <AnnexureOptionRow
-                      key={venue.id}
-                      venue={venue}
-                      value={annexureDraftItems[venue.id]}
-                      onShowTerms={() => setShowVenueTerms(true)}
-                      onChange={(nextValue) =>
-                        setAnnexureDraftItems((current) => {
-                          const next = { ...current };
-                          if (nextValue) next[venue.id] = nextValue;
-                          else delete next[venue.id];
-                          return next;
-                        })
-                      }
-                    />
-                  ))}
-                </div>
-                <div className="mt-3">
-                  <ActivityElectricityFields
-                    name={activityElectricityName}
-                    units={activityElectricityUnits}
-                    visitDate={activityElectricityVisitDate}
-                    amount={activityElectricityAmount}
-                    onNameChange={(value) => {
-                      setActivityElectricityName(value);
+              {/* Ticket Name + Quantity */}
+              <div className="flex items-start gap-2">
+                <label className="flex min-w-0 flex-1 cursor-pointer items-start gap-2">
+                  <input
+                    type="checkbox"
+                    disabled={isMondayClosureDay}
+                    checked={quantity > 0}
+                    onChange={(event) => {
                       setBookingError("");
+                      setSelectedEntryFeeQuantities((current) => ({
+                        ...current,
+                        [entryFee.id]: event.target.checked ? 1 : 0,
+                      }));
                     }}
-                    onUnitsChange={(value) => {
-                      setActivityElectricityUnits(value);
-                      setBookingError("");
-                    }}
-                    onVisitDateChange={(value) => {
-                      setActivityElectricityVisitDate(value);
-                      setBookingError("");
-                    }}
+                    className="mt-0.5 h-5 w-5 shrink-0 accent-[#994113]"
                   />
-                </div>
-              </section>
-            )}
-            <div className="mt-4 flex items-center justify-between rounded-xl bg-slate-50 px-4 py-3 text-sm font-semibold text-slate-700">
-              <span>
-                Entry fee tickets
-                <span className="ml-2 text-slate-500">
-                  (
-                  {activeEntryFeeGroup.entryFees.reduce(
-                    (total, entryFee) =>
-                      total + getSelectedEntryFeeQuantity(entryFee),
-                    0,
-                  )}
-                  )
-                </span>
-                <span className="mt-1 block text-xs font-medium text-slate-500">
-                  Base ₹{selectedEntryFeeTotals.base.toFixed(2)} · CGST ₹
-                  {selectedEntryFeeTotals.cgst.toFixed(2)} · SGST ₹
-                  {selectedEntryFeeTotals.sgst.toFixed(2)}
-                </span>
-                {selectedAnnexureItems.length > 0 && (
-                  <span className="mt-1 block text-xs font-medium text-slate-500">
-                    Activities: ₹{annexurePayableTotal.toFixed(2)}
-                  </span>
-                )}
-                {activityElectricityAmount > 0 && (
-                  <span className="mt-1 block text-xs font-medium text-slate-500">
-                    Electricity charges ({activityElectricityUnits} units × ₹
-                    {ELECTRICITY_RATE_PER_UNIT}): ₹
-                    {activityElectricityAmount.toFixed(2)}
-                  </span>
-                )}
-              </span>
-              <span className="text-[#994113]">
-                ₹
-                {(
-                  selectedEntryFeeTotals.total +
-                  annexurePayableTotal +
-                  activityElectricityAmount
-                ).toFixed(2)}
-              </span>
-            </div>
-            {bookingError && (
-              <p
-                role="alert"
-                className="mt-4 rounded-xl border border-red-200 bg-red-50 p-3 text-sm font-medium text-red-700"
-              >
-                {bookingError}
-              </p>
-            )}
-            <div className="mt-6 flex justify-end gap-3">
-              <button
-                type="button"
-                onClick={() => {
-                  setSelectedEntryFeeGroup(null);
-                  setIsDirectEntryFeeModalDismissed(true);
-                  setAnnexureDraftItems({});
-                }}
-                className="rounded-xl border border-slate-300 px-4 py-3 font-semibold text-slate-700 hover:bg-slate-50"
-              >
-                Cancel
-              </button>
-              <button
-                type="button"
-                disabled={
-                  isMondayClosureDay ||
-                  (!Object.values(selectedEntryFeeQuantities).some(
-                    (quantity) => Number(quantity) > 0,
-                  ) &&
-                    selectedAnnexureItems.length === 0 &&
-                    !hasActivityElectricityCharge)
-                }
-                onClick={() => {
-                  const selectedEntryFees = activeEntryFeeGroup.entryFees
-                    .filter(
-                      (item) => Number(selectedEntryFeeQuantities[item.id]) > 0,
-                    )
-                    .map((item) => ({
-                      ...item,
-                      quantity: getSelectedEntryFeeQuantity(item),
-                    }));
-                  const groupStudentTicket = selectedEntryFees.find(
-                    (item) => item.name === GROUP_STUDENT_TICKET_NAME,
-                  );
-                  if (
-                    groupStudentTicket &&
-                    groupStudentTicket.quantity < MIN_GROUP_STUDENT_QUANTITY
-                  ) {
-                    return;
-                  }
-                  setBookingError("");
-                  if (selectedAnnexureItems.length) {
-                    const invalidActivity = selectedAnnexureItems.some(
-                      (item) =>
-                        !item.slotDateTime ||
-                        item.amount == null ||
-                        (item.rateMode === "duration" &&
-                          (!item.durationHours ||
-                            !hasRequiredDurationDetails(item))) ||
-                        (item.endDate && item.endDate < item.date) ||
-                        (item.rateMode === "headcount" &&
-                          Number(item.persons || 0) +
-                            Number(item.students || 0) <
-                            1 &&
-                          !hasActivityElectricityCharge),
-                    );
-                    if (invalidActivity) {
-                      const missingHeadcountOrElectricity =
-                        selectedAnnexureItems.some(
-                          (item) =>
-                            item.rateMode === "headcount" &&
-                            Number(item.persons || 0) +
-                              Number(item.students || 0) <
-                              1,
-                        ) && !hasActivityElectricityCharge;
-                      const missingSlot = selectedAnnexureItems.some(
-                        (item) =>
-                          !item.slotDateTime &&
-                          !["C", "D"].includes(
-                            String(item.place.annexure || "").toUpperCase(),
-                          ),
-                      );
-                      setBookingError(
-                        missingHeadcountOrElectricity
-                          ? "Enter at least one person/student or add electricity units for the selected activity."
-                          : missingSlot
-                            ? "Please complete the selected activity details and select an available slot."
-                            : "Please complete the selected activity details.",
-                      );
-                      return;
-                    }
 
-                    setPendingEntryFeeBooking(selectedEntryFees);
-                    startBookingForAnnexureOptions(selectedEntryFees);
-                  } else if (selectedEntryFees.length) {
-                    finishEntryFeeBooking(selectedEntryFees);
-                  } else if (hasActivityElectricityCharge) {
-                    finishEntryFeeBooking([]);
-                  }
-                }}
-                className="rounded-xl bg-linear-to-r from-jaipur-dark to-[#994113] px-5 py-3 font-bold text-white transition-opacity disabled:cursor-not-allowed disabled:opacity-50"
-              >
-                Continue booking
-              </button>
+                  <span className="min-w-0 flex-1">
+                    <span className="block whitespace-normal break-words text-base font-semibold text-slate-800">
+                      {entryFee.name}
+                    </span>
+
+                    {entryFee.name === GROUP_STUDENT_TICKET_NAME && (
+                      <span className="mt-1 block text-xs font-medium text-slate-500">
+                        Minimum booking: {MIN_GROUP_STUDENT_QUANTITY} tickets
+                      </span>
+                    )}
+
+                    <span className="mt-1 block text-sm font-bold text-[#994113]">
+                      {priceWithTax === 0
+                        ? "Free"
+                        : `₹${priceWithTax.toFixed(2)}`}
+
+                      {taxPercent > 0 && (
+                        <span className="mt-1 block text-xs font-medium leading-relaxed text-slate-500">
+                          GST included · Base ₹{breakdown.base.toFixed(2)} ·
+                          CGST {taxPercent / 2}% ₹{breakdown.cgst.toFixed(2)} ·
+                          SGST {taxPercent / 2}% ₹{breakdown.sgst.toFixed(2)}
+                        </span>
+                      )}
+                    </span>
+                  </span>
+                </label>
+
+                {/* Quantity Input */}
+                <div className="w-[60px] shrink-0 sm:w-[68px]">
+                  <label className="block text-center text-xs font-medium text-slate-600">
+                    Qty
+                    <input
+                      type="number"
+                      min={0}
+                      disabled={isMondayClosureDay}
+                      value={quantity}
+                      onChange={(event) => {
+                        setBookingError("");
+
+                        const requestedQuantity = Number(
+                          event.target.value,
+                        );
+
+                        const requestedValue = Number.isFinite(
+                          requestedQuantity,
+                        )
+                          ? Math.max(0, Math.floor(requestedQuantity))
+                          : 0;
+
+                        setSelectedEntryFeeQuantities((current) => ({
+                          ...current,
+                          [entryFee.id]: requestedValue,
+                        }));
+                      }}
+                      className={`mt-1 block w-full rounded-lg border px-1 py-2 text-center text-base font-semibold text-slate-800 outline-none ${
+                        isGroupQuantityInvalid
+                          ? "border-red-500 focus:border-red-500 focus:ring-2 focus:ring-red-500/20"
+                          : "border-slate-300 focus:border-[#994113] focus:ring-2 focus:ring-[#994113]/20"
+                      }`}
+                    />
+                  </label>
+
+                  {isGroupQuantityInvalid && (
+                    <p className="mt-1 text-center text-[10px] font-semibold text-red-600 animate-pulse">
+                      Min. 10
+                    </p>
+                  )}
+                </div>
+              </div>
             </div>
-          </div>
-        </div>
+          );
+        })}
+      </div>
+
+      {/* Other Activities */}
+    
+{planetariumPlaces.length > 0 && (
+  <section className="relative mt-5 border-t border-slate-200 pt-5">
+    {/* Other Activities Header */}
+    <div className="flex items-start justify-between gap-3">
+      <div>
+        <h3 className="flex items-center gap-2 text-base font-bold text-slate-800">
+          <Ticket size={17} className="text-[#994113]" />
+          Other activities
+          <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-bold uppercase text-slate-500">
+            Optional
+          </span>
+        </h3>
+
+        <p className="mt-1 text-xs text-slate-500">
+          Entry Fee is optional. Book activities on their own or
+          combine them with an Entry Fee.
+        </p>
+      </div>
+    </div>
+
+    {/* All Activities */}
+    <div className="relative mt-3 flex flex-col gap-3">
+      {planetariumPlaces.map((venue) => (
+        <AnnexureOptionRow
+          key={venue.id}
+          venue={venue}
+          value={annexureDraftItems[venue.id]}
+          onShowTerms={() => setShowVenueTerms(true)}
+          onChange={(nextValue) =>
+            setAnnexureDraftItems((current) => {
+              const next = { ...current };
+
+              if (nextValue) {
+                next[venue.id] = nextValue;
+              } else {
+                delete next[venue.id];
+              }
+
+              return next;
+            })
+          }
+        />
+      ))}
+    </div>
+
+    {/* Electricity Charges - Always Below Activities */}
+    <div className="relative mt-4 w-full">
+      <ActivityElectricityFields
+        name={activityElectricityName}
+        units={activityElectricityUnits}
+        visitDate={activityElectricityVisitDate}
+        amount={activityElectricityAmount}
+        onNameChange={(value) => {
+          setActivityElectricityName(value);
+          setBookingError("");
+        }}
+        onUnitsChange={(value) => {
+          setActivityElectricityUnits(value);
+          setBookingError("");
+        }}
+        onVisitDateChange={(value) => {
+          setActivityElectricityVisitDate(value);
+          setBookingError("");
+        }}
+      />
+    </div>
+  </section>
+)}
+
+
+      {/* Booking Summary */}
+      <div className="mt-4 flex items-center justify-between rounded-xl bg-slate-50 px-4 py-3 text-sm font-semibold text-slate-700">
+        <span>
+          Entry fee tickets
+          <span className="ml-2 text-slate-500">
+            (
+            {activeEntryFeeGroup.entryFees.reduce(
+              (total, entryFee) =>
+                total + getSelectedEntryFeeQuantity(entryFee),
+              0,
+            )}
+            )
+          </span>
+
+          <span className="mt-1 block text-xs font-medium text-slate-500">
+            Base ₹{selectedEntryFeeTotals.base.toFixed(2)} · CGST ₹
+            {selectedEntryFeeTotals.cgst.toFixed(2)} · SGST ₹
+            {selectedEntryFeeTotals.sgst.toFixed(2)}
+          </span>
+
+          {selectedAnnexureItems.length > 0 && (
+            <span className="mt-1 block text-xs font-medium text-slate-500">
+              Activities: ₹{annexurePayableTotal.toFixed(2)}
+            </span>
+          )}
+
+          {activityElectricityAmount > 0 && (
+            <span className="mt-1 block text-xs font-medium text-slate-500">
+              Electricity charges ({activityElectricityUnits} units × ₹
+              {ELECTRICITY_RATE_PER_UNIT}): ₹
+              {activityElectricityAmount.toFixed(2)}
+            </span>
+          )}
+        </span>
+
+        <span className="text-[#994113]">
+          ₹
+          {(
+            selectedEntryFeeTotals.total +
+            annexurePayableTotal +
+            activityElectricityAmount
+          ).toFixed(2)}
+        </span>
+      </div>
+
+      {/* Error Message */}
+      {bookingError && (
+        <p
+          role="alert"
+          className="mt-4 rounded-xl border border-red-200 bg-red-50 p-3 text-sm font-medium text-red-700"
+        >
+          {bookingError}
+        </p>
       )}
+
+      {/* Footer Buttons */}
+      <div className="mt-6 flex justify-end gap-3">
+        <button
+          type="button"
+          onClick={() => {
+            setSelectedEntryFeeGroup(null);
+            setIsDirectEntryFeeModalDismissed(true);
+            setAnnexureDraftItems({});
+          }}
+          className="rounded-xl border border-slate-300 px-4 py-3 font-semibold text-slate-700 hover:bg-slate-50"
+        >
+          Cancel
+        </button>
+
+        <button
+          type="button"
+          disabled={
+            isMondayClosureDay ||
+            (!Object.values(selectedEntryFeeQuantities).some(
+              (quantity) => Number(quantity) > 0,
+            ) &&
+              selectedAnnexureItems.length === 0 &&
+              !hasActivityElectricityCharge)
+          }
+          onClick={() => {
+            const selectedEntryFees = activeEntryFeeGroup.entryFees
+              .filter(
+                (item) => Number(selectedEntryFeeQuantities[item.id]) > 0,
+              )
+              .map((item) => ({
+                ...item,
+                quantity: getSelectedEntryFeeQuantity(item),
+              }));
+
+            const groupStudentTicket = selectedEntryFees.find(
+              (item) => item.name === GROUP_STUDENT_TICKET_NAME,
+            );
+
+            if (
+              groupStudentTicket &&
+              groupStudentTicket.quantity < MIN_GROUP_STUDENT_QUANTITY
+            ) {
+              return;
+            }
+
+            setBookingError("");
+
+            if (selectedAnnexureItems.length) {
+              const invalidActivity = selectedAnnexureItems.some(
+                (item) =>
+                  !item.slotDateTime ||
+                  item.amount == null ||
+                  (item.rateMode === "duration" &&
+                    (!item.durationHours ||
+                      !hasRequiredDurationDetails(item))) ||
+                  (item.endDate && item.endDate < item.date) ||
+                  (item.rateMode === "headcount" &&
+                    Number(item.persons || 0) +
+                      Number(item.students || 0) <
+                      1 &&
+                    !hasActivityElectricityCharge),
+              );
+
+              if (invalidActivity) {
+                const missingHeadcountOrElectricity =
+                  selectedAnnexureItems.some(
+                    (item) =>
+                      item.rateMode === "headcount" &&
+                      Number(item.persons || 0) +
+                        Number(item.students || 0) <
+                        1,
+                  ) && !hasActivityElectricityCharge;
+
+                const missingSlot = selectedAnnexureItems.some(
+                  (item) =>
+                    !item.slotDateTime &&
+                    !["C", "D"].includes(
+                      String(item.place.annexure || "").toUpperCase(),
+                    ),
+                );
+
+                setBookingError(
+                  missingHeadcountOrElectricity
+                    ? "Enter at least one person/student or add electricity units for the selected activity."
+                    : missingSlot
+                      ? "Please complete the selected activity details and select an available slot."
+                      : "Please complete the selected activity details.",
+                );
+
+                return;
+              }
+
+              setPendingEntryFeeBooking(selectedEntryFees);
+              startBookingForAnnexureOptions(selectedEntryFees);
+            } else if (selectedEntryFees.length) {
+              finishEntryFeeBooking(selectedEntryFees);
+            } else if (hasActivityElectricityCharge) {
+              finishEntryFeeBooking([]);
+            }
+          }}
+          className="rounded-xl bg-linear-to-r from-jaipur-dark to-[#994113] px-5 py-3 font-bold text-white transition-opacity disabled:cursor-not-allowed disabled:opacity-50"
+        >
+          Continue booking
+        </button>
+      </div>
+    </div>
+  </div>
+)}
+
 
       {isSubmitting && <FullPageLoader message="Generating Secure Ledger..." />}
       <AnimatePresence>

@@ -216,3 +216,16 @@ img {
   animation: floatUpDown 3s ease-in-out infinite;
   rotate: 30deg;
 }
+
+
+
+
+/* Hide scrollbar but keep scrolling */
+.scrollbar-hide {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+.scrollbar-hide::-webkit-scrollbar {
+  display: none;
+}
