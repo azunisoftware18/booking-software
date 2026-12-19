@@ -20,6 +20,7 @@ import api from "@/lib/api";
 import {
   getBookingRevenueAmount,
   getBookingElectricityAmount,
+  getVenueBookingItems,
   isVenueBookingItem,
 } from "@/lib/venueBookingAmounts";
 import { ELECTRICITY_RATE_PER_UNIT } from "@/lib/placeAnnexures";
