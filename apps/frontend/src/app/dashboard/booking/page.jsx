@@ -22,6 +22,7 @@ import {
   getBookingElectricityAmount,
   isVenueBookingItem,
 } from "@/lib/venueBookingAmounts";
+import { ELECTRICITY_RATE_PER_UNIT } from "@/lib/placeAnnexures";
 
 const getBookingPeriodRange = (period, date = new Date()) => {
   const start = new Date(date.getFullYear(), date.getMonth(), date.getDate());
@@ -82,6 +83,9 @@ const getThermalReportSummary = (bookings, ticketTypes) => {
   let totalAmount = 0;
   let taxAmount = 0;
   let totalCount = 0;
+  let totalElectricityUnits = 0;
+  let totalElectricityAmount = 0;
+  let electricityBookingCount = 0;
 
   const addItem = (name, count, amount) => {
     const itemName = name || "Other Charges";
@@ -101,7 +105,6 @@ const getThermalReportSummary = (bookings, ticketTypes) => {
       paymentTotals[paymentMethod] += bookingAmount;
     }
 
-    let identifiedAmount = 0;
     let hasItems = false;
     const tickets = booking.tickets || [];
     if (tickets.length) {
@@ -115,7 +118,6 @@ const getThermalReportSummary = (bookings, ticketTypes) => {
             : amount;
         taxAmount += Math.round((amount - baseAmount) * 100) / 100;
         addItem(getThermalEntryFeeName(type?.name), 1, amount);
-        identifiedAmount += amount;
         hasItems = true;
       });
     } else {
@@ -133,7 +135,6 @@ const getThermalReportSummary = (bookings, ticketTypes) => {
             : amount;
         taxAmount += Math.round((amount - baseAmount) * 100) / 100;
         addItem(getThermalEntryFeeName(type?.name), count, amount);
-        identifiedAmount += amount;
         hasItems = true;
       });
     }
@@ -175,7 +176,6 @@ const getThermalReportSummary = (bookings, ticketTypes) => {
         if (students > 0) {
           addItem(`${itemName} (Student)`, students, studentAmount);
         }
-        identifiedAmount += reportAmount;
         hasItems = true;
         return;
       }
@@ -185,24 +185,42 @@ const getThermalReportSummary = (bookings, ticketTypes) => {
         Number(item.seatCount || 1),
         reportAmount,
       );
-      identifiedAmount += reportAmount;
       hasItems = true;
     });
 
-    const electricityAmount = Number(
-      booking.otherActivityElectricityAmount || 0,
+    const electricityUnits = Number(
+      booking.otherActivityElectricityUnits || 0,
     );
-    if (electricityAmount > 0) {
-      identifiedAmount += electricityAmount;
-      addItem("Electricity Charges", 1, electricityAmount);
+    if (electricityUnits > 0) {
+      const electricityAmount =
+        Math.round(electricityUnits * ELECTRICITY_RATE_PER_UNIT * 100) / 100;
+      totalElectricityUnits += electricityUnits;
+      totalElectricityAmount += electricityAmount;
+      electricityBookingCount += 1;
       hasItems = true;
     }
 
     (booking.refundDetails?.items || []).forEach((item) => {
       const refundElectricityAmount = Number(item.electricityCharge || 0);
-      if (refundElectricityAmount <= 0) return;
+      const recordedUnits = Number(item.electricityUnits || 0);
+      const refundElectricityRate = Number(
+        item.electricityRatePerUnit || ELECTRICITY_RATE_PER_UNIT,
+      );
+      const electricityUnits =
+        recordedUnits > 0
+          ? recordedUnits
+          : refundElectricityRate > 0
+            ? refundElectricityAmount / refundElectricityRate
+            : 0;
+      if (electricityUnits <= 0) return;
 
-      addItem("Electricity Charges", 1, refundElectricityAmount);
+      const effectiveRefundElectricityAmount =
+        refundElectricityAmount > 0
+          ? refundElectricityAmount
+          : Math.round(electricityUnits * refundElectricityRate * 100) / 100;
+      totalElectricityUnits += electricityUnits;
+      totalElectricityAmount += effectiveRefundElectricityAmount;
+      electricityBookingCount += 1;
       hasItems = true;
     });
 
@@ -212,18 +230,20 @@ const getThermalReportSummary = (bookings, ticketTypes) => {
         Number(booking.totalSeats || 1),
         bookingAmount,
       );
-      identifiedAmount = bookingAmount;
     }
 
-    const difference = Math.round((bookingAmount - identifiedAmount) * 100) / 100;
-    if (Math.abs(difference) >= 0.01) {
-      addItem(
-        difference > 0 ? "Other Charges" : "Adjustment",
-        1,
-        difference,
-      );
-    }
   });
+
+  if (totalElectricityUnits > 0) {
+    const formattedUnits = new Intl.NumberFormat("en-IN", {
+      maximumFractionDigits: 2,
+    }).format(totalElectricityUnits);
+    addItem(
+      `Electricity Charges (${formattedUnits} units)`,
+      electricityBookingCount,
+      Math.round(totalElectricityAmount * 100) / 100,
+    );
+  }
 
   const rows = [...items.values()].sort((a, b) => a.name.localeCompare(b.name));
   totalCount = rows.reduce((total, item) => total + item.count, 0);
