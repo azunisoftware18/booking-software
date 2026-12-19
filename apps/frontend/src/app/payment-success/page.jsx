@@ -1,6 +1,6 @@
 "use client";
 
-import { Suspense } from "react";
+import { Suspense, useEffect, useRef, useCallback } from "react";
 import { useSearchParams, useRouter } from "next/navigation";
 import { motion } from "framer-motion";
 import { Download, CheckCheck, Printer } from "lucide-react";
@@ -85,6 +85,7 @@ function SuccessContent() {
   const router = useRouter();
   const bookingId = searchParams.get("bookingId")?.trim();
   const receiptToken = searchParams.get("receiptToken");
+  const hasAutoPrinted = useRef(false);
 
   const { data: booking, isLoading } = useBookingById(bookingId, receiptToken);
   const placeId = booking?.placeId || booking?.place?.id;
@@ -97,7 +98,7 @@ function SuccessContent() {
     window.open(downloadUrl, "_blank");
   };
 
-  const handlePrint = async () => {
+  const handlePrint = useCallback(async () => {
     try {
       const baseUrl = api.defaults.baseURL || "http://localhost:8000/api";
 
@@ -142,7 +143,23 @@ function SuccessContent() {
       console.error("Ticket print failed:", error);
       alert("Unable to print E-Ticket. Please try again.");
     }
-  };
+  }, [bookingId, receiptToken]);
+
+  useEffect(() => {
+    const isAutoPrintEnabled =
+      window.localStorage.getItem("autoPrintTickets") === "true";
+
+    if (!bookingId || isLoading || !booking || !isAutoPrintEnabled || hasAutoPrinted.current) {
+      return;
+    }
+
+    const printTimer = window.setTimeout(() => {
+      hasAutoPrinted.current = true;
+      handlePrint();
+    }, 500);
+
+    return () => window.clearTimeout(printTimer);
+  }, [booking, bookingId, handlePrint, isLoading]);
 
   if (isLoading) {
     return (
@@ -295,13 +312,13 @@ return (
           </div>
 
           <div className="min-w-0">
-            <p className="text-[10px] font-semibold uppercase tracking-wider text-gray-400">
+            {/* <p className="text-[10px] font-semibold uppercase tracking-wider text-gray-400">
               {booking?.bookingType === "ANNEXURE"
                 ? "Reserved Venue-Days"
                 : "Reserved Seats"}
-            </p>
+            </p> */}
 
-            <p className="mt-1 font-serif text-sm font-bold text-royal-blue sm:text-base">
+            {/* <p className="mt-1 font-serif text-sm font-bold text-royal-blue sm:text-base">
               {booking?.bookingType === "ANNEXURE" ? (
                 booking?.totalSeats || "-"
               ) : (
@@ -312,7 +329,7 @@ return (
                   </span>
                 </>
               )}
-            </p>
+            </p> */}
           </div>
         </div>
 

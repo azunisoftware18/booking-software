@@ -1324,6 +1324,7 @@ if (thermalReportPeriod === "week") {
 }}
         />
       </div>
+
       {refundBooking && (
         <AnnexureRefundModal
           booking={refundBooking}

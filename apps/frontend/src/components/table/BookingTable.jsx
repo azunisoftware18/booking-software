@@ -270,6 +270,7 @@ export default function BookingTable({
     "Transaction ID",
     "Payment ID",
     "Status",
+    "Refund Status",
     "Created",
     "Payment Method",
     "Action",
@@ -409,7 +410,9 @@ export default function BookingTable({
                         },
                         ...(onRefund &&
                         booking.bookingType === "ANNEXURE" &&
-                        booking.status === "PAID"
+                        booking.status === "PAID" &&
+                        !booking.refundedAt &&
+                        booking.refundAmount == null
                           ? [
                               {
                                 label: "Process Refund",
@@ -490,6 +493,26 @@ export default function BookingTable({
                   {/* Status */}
                   <td className="px-4 py-3 md:px-6 md:py-4">
                     <StatusBadge status={booking.status} />
+                  </td>
+
+                  {/* Refund Status */}
+                  <td className="px-4 py-3 md:px-6 md:py-4">
+                    {booking.bookingType === "ANNEXURE" ? (
+                      Boolean(booking.refundedAt) ||
+                      booking.refundAmount != null ? (
+                        <span className="inline-flex whitespace-nowrap rounded-full bg-emerald-100 px-2.5 py-1 text-xs font-semibold text-emerald-700">
+                          Refunded
+                        </span>
+                      ) : booking.status === "PAID" ? (
+                        <span className="inline-flex whitespace-nowrap rounded-full bg-amber-100 px-2.5 py-1 text-xs font-semibold text-amber-700">
+                          Pending
+                        </span>
+                      ) : (
+                        "-"
+                      )
+                    ) : (
+                      "-"
+                    )}
                   </td>
 
                   {/* Created */}

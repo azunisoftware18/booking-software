@@ -13,6 +13,7 @@ import {
   Shield,
   AlertTriangle,
   ArrowLeft,
+  Printer,
 } from "lucide-react";
 import { useSelector } from "react-redux";
 import { useUpdatePassword, useUpdateProfile } from "@/lib/mutations/useLogin";
@@ -25,6 +26,11 @@ import ConfirmationDialog from "@/components/common/ConfirmationDialog";
 export default function ProfileSettingsPage() {
   const { user } = useSelector((state) => state.auth);
   const router = useRouter();
+  const [autoPrintEnabled, setAutoPrintEnabled] = useState(
+    () =>
+      typeof window !== "undefined" &&
+      window.localStorage.getItem("autoPrintTickets") === "true",
+  );
 
   // 🔥 PROFILE FORM
   const [profileForm, setProfileForm] = useState({
@@ -183,6 +189,14 @@ export default function ProfileSettingsPage() {
       profileForm.email !== (user?.email || "") ||
       profileForm.phone !== (user?.phone || "")
     );
+  };
+
+  const toggleAutoPrint = () => {
+    setAutoPrintEnabled((enabled) => {
+      const nextValue = !enabled;
+      window.localStorage.setItem("autoPrintTickets", String(nextValue));
+      return nextValue;
+    });
   };
 
   return (
@@ -463,6 +477,52 @@ export default function ProfileSettingsPage() {
             </div>
           </motion.div>
         </div>
+
+        <motion.div
+          initial={{ opacity: 0, y: 20 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ delay: 0.4 }}
+          className="mt-8 rounded-3xl border border-slate-200 bg-white p-8 shadow-sm transition-shadow hover:shadow-md"
+        >
+          <div className="flex flex-col gap-5 sm:flex-row sm:items-center sm:justify-between">
+            <div className="flex items-center gap-3">
+              <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-linear-to-br from-slate-500 to-slate-600 shadow-lg">
+                <Printer className="text-white" size={22} />
+              </div>
+              <div>
+                <h2 className="text-2xl font-bold text-slate-900">Auto Print</h2>
+                <p className="text-sm text-slate-500">
+                  Automatically print the E-Ticket after a booking is completed.
+                </p>
+              </div>
+            </div>
+
+            <button
+              type="button"
+              role="switch"
+              aria-checked={autoPrintEnabled}
+              aria-label="Toggle automatic ticket printing"
+              onClick={toggleAutoPrint}
+              className={`relative inline-flex h-9 w-20 shrink-0 items-center rounded-full p-1 transition-colors focus:outline-none focus:ring-2 focus:ring-slate-500 focus:ring-offset-2 ${
+                autoPrintEnabled ? "bg-green-600" : "bg-slate-300"
+              }`}
+            >
+              <span
+                className={`inline-block h-7 w-7 rounded-full bg-white shadow-sm transition-transform ${
+                  autoPrintEnabled ? "translate-x-11" : "translate-x-0"
+                }`}
+              />
+              <span className="sr-only">
+                Auto Print is {autoPrintEnabled ? "on" : "off"}
+              </span>
+            </button>
+          </div>
+          <p className={`mt-4 text-sm font-medium ${autoPrintEnabled ? "text-green-700" : "text-slate-500"}`}>
+            {autoPrintEnabled
+              ? "On — the print dialog will open automatically after a successful booking."
+              : "Off — use Print E-Ticket to print manually."}
+          </p>
+        </motion.div>
       </div>
 
       {/* Profile Update Confirmation Dialog */}
