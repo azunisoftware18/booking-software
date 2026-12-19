@@ -15,6 +15,11 @@ import { Eye, XCircle, Filter, RotateCcw } from "lucide-react";
 import { useState, useMemo, useEffect } from "react";
 
 import StatusBadge from "../common/StatusBadge";
+import { isVenueBookingItem } from "@/lib/venueBookingAmounts";
+
+export const isVenueRefundBooking = (booking) =>
+  booking?.bookingType === "ANNEXURE" &&
+  (booking.annexureItems || []).some(isVenueBookingItem);
 
 export const getEntryFeeTicketSummary = (booking, ticketTypes) => {
   const typeCounts = new Map();
@@ -409,7 +414,7 @@ export default function BookingTable({
                           onClick: () => onView?.(booking),
                         },
                         ...(onRefund &&
-                        booking.bookingType === "ANNEXURE" &&
+                        isVenueRefundBooking(booking) &&
                         booking.status === "PAID" &&
                         !booking.refundedAt &&
                         booking.refundAmount == null
@@ -497,7 +502,7 @@ export default function BookingTable({
 
                   {/* Refund Status */}
                   <td className="px-4 py-3 md:px-6 md:py-4">
-                    {booking.bookingType === "ANNEXURE" ? (
+                    {isVenueRefundBooking(booking) ? (
                       Boolean(booking.refundedAt) ||
                       booking.refundAmount != null ? (
                         <span className="inline-flex whitespace-nowrap rounded-full bg-emerald-100 px-2.5 py-1 text-xs font-semibold text-emerald-700">
