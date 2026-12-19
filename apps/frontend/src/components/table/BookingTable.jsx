@@ -415,9 +415,7 @@ export default function BookingTable({
                         },
                         ...(onRefund &&
                         isVenueRefundBooking(booking) &&
-                        booking.status === "PAID" &&
-                        !booking.refundedAt &&
-                        booking.refundAmount == null
+                        booking.status === "PAID"
                           ? [
                               {
                                 label: "Process Refund",
