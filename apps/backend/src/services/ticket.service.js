@@ -619,8 +619,8 @@ static async _renderAnnexureRefundPDF(
 
     const bookingDetails =
       item.durationHours != null
-        ? `${item.durationHours} hours | ${item.days} ${
-            item.days === 1 ? "day" : "days"
+        ? `${item.durationHours} hours  ${
+            item.days === 1 ? "" : ""
           }`
         : `${item.persons ?? "—"} persons | ${
             item.students ?? "—"
@@ -1708,7 +1708,7 @@ static async _renderAnnexureRefundPDF(
         : ` · ${time}`;
       const bookingDetails =
         item.durationHours != null
-          ? `Duration: ${item.durationHours} hours · ${dayCount} ${dayCount === 1 ? "day" : "days"}`
+          ? `Duration: ${item.durationHours} hours`
           : `Persons: ${item.persons} · Students: ${item.students}`;
       const programType =
         item.programType === "Others" && item.otherProgramType
