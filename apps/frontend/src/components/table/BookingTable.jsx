@@ -46,7 +46,7 @@ export const getEntryFeeTicketSummary = (booking, ticketTypes) => {
   );
 };
 
-export const getBookingTypeLabel = (booking, ticketTypes) => {
+export const getBookingTypeLabel = (booking) => {
   const hasElectricity = Number(booking.otherActivityElectricityUnits || 0) > 0;
   const electricityLabel = `Electricity Charges${
     booking.otherActivityElectricityName
@@ -63,12 +63,45 @@ export const getBookingTypeLabel = (booking, ticketTypes) => {
 
   const hasTickets =
     booking.tickets?.length > 0 || booking.ticketPayload?.length > 0;
-  const ticketSummary = getEntryFeeTicketSummary(booking, ticketTypes);
 
-  if (!hasElectricity) return ticketSummary;
-  return hasTickets
-    ? `${ticketSummary} + ${electricityLabel}`
-    : electricityLabel;
+  if (!hasElectricity) return "Entry Fee";
+  return hasTickets ? `Entry Fee + ${electricityLabel}` : electricityLabel;
+};
+
+export const getPersonTypeSummary = (booking, ticketTypes = []) => {
+  const ticketNames =
+    booking.tickets?.length > 0
+      ? booking.tickets.map((ticket) => ticket.type?.name).filter(Boolean)
+      : (booking.ticketPayload || [])
+          .map(
+            (item) =>
+              ticketTypes.find(
+                (type) => String(type.id || type._id) === String(item.typeId),
+              )?.name,
+          )
+          .filter(Boolean);
+  const personTypes = new Set();
+
+  ticketNames.forEach((name) => {
+    const normalizedName = name.toLowerCase();
+    personTypes.add(
+      normalizedName.includes("group")
+        ? "Group"
+        : normalizedName.includes("student")
+          ? "Per Student"
+          : "Per Person",
+    );
+  });
+
+  (booking.annexureItems || []).forEach((item) => {
+    if (Number(item.persons) > 0) personTypes.add("Per Person");
+    if (Number(item.students) > 0) personTypes.add("Per Student");
+  });
+
+  if (personTypes.size) return [...personTypes].join(", ");
+  return Number(booking.otherActivityElectricityUnits || 0) > 0
+    ? "Electricity Only"
+    : "N/A";
 };
 
 export default function BookingTable({
@@ -230,6 +263,7 @@ export default function BookingTable({
     "Booking ID",
     "Phone",
     "Booking Type",
+    "Person Type",
     "Slot",
     "Total Tickets",
     "Amount",
@@ -403,6 +437,11 @@ export default function BookingTable({
                   </td>
                   <td className="px-4 py-3 text-slate-600 md:px-6 md:py-4">
                     {booking.phone || "N/A"}
+                  </td>
+
+                  {/* Person Type */}
+                  <td className="px-4 py-3 text-slate-700 md:px-6 md:py-4">
+                    {getPersonTypeSummary(booking, ticketTypes)}
                   </td>
 
                   {/* Booking Type */}

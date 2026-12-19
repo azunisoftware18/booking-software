@@ -4,6 +4,7 @@ import React, { useState, useMemo, useEffect, useCallback } from "react";
 
 import BookingTable, {
   getBookingTypeLabel,
+  getPersonTypeSummary,
 } from "@/components/table/BookingTable";
 import { useBookings } from "@/lib/queries/useBooking";
 import StatCard from "@/components/common/StatCard";
@@ -363,64 +364,7 @@ export default function Page() {
   // FORMAT DATA FOR EXCEL
   // =========================================================
 
-  const getPersonTypeSummary = (booking) => {
-    const ticketNames =
-      booking.tickets?.length > 0
-        ? booking.tickets.map((ticket) => ticket.type?.name).filter(Boolean)
-        : (booking.ticketPayload || [])
-            .map((item) =>
-              ticketTypes.find(
-                (type) =>
-                  String(type.id || type._id) === String(item.typeId),
-              )?.name,
-            )
-            .filter(Boolean);
-    const personTypes = new Set();
-
-    ticketNames.forEach((name) => {
-      const normalizedName = name.toLowerCase();
-      personTypes.add(
-        normalizedName.includes("group")
-          ? "Group"
-          : normalizedName.includes("student")
-            ? "Per Student"
-            : "Per Person",
-      );
-    });
-
-    (booking.annexureItems || []).forEach((item) => {
-      if (Number(item.persons) > 0) personTypes.add("Per Person");
-      if (Number(item.students) > 0) personTypes.add("Per Student");
-    });
-
-    if (personTypes.size) return [...personTypes].join(", ");
-    return Number(booking.otherActivityElectricityUnits || 0) > 0
-      ? "Electricity Only"
-      : "N/A";
-  };
-
-  const getExportBookingType = (booking) => {
-    if (booking.bookingType === "ENTRY_FEE") {
-      const hasElectricity =
-        Number(booking.otherActivityElectricityUnits || 0) > 0;
-      const hasTickets =
-        booking.tickets?.length > 0 || booking.ticketPayload?.length > 0;
-
-      if (hasElectricity && !hasTickets) {
-        return getBookingTypeLabel(booking, ticketTypes);
-      }
-      if (hasElectricity) {
-        const electricityName = booking.otherActivityElectricityName
-          ? ` (${booking.otherActivityElectricityName})`
-          : "";
-        return `Entry Fee + Electricity Charges${electricityName}`;
-      }
-
-      return "Entry Fee";
-    }
-
-    return getBookingTypeLabel(booking, ticketTypes);
-  };
+  const getExportBookingType = (booking) => getBookingTypeLabel(booking);
 
   const formatDataForExcel = (data) => {
     return data.map((booking, index) => {
@@ -437,7 +381,7 @@ export default function Page() {
         "Sr. No": index + 1,
         "Customer Name": booking.name || "N/A",
         Phone: booking.phone || "N/A",
-        "Person Type": getPersonTypeSummary(booking),
+        "Person Type": getPersonTypeSummary(booking, ticketTypes),
         "Booking Type": getExportBookingType(booking),
         "Venue(s)": venueNames || "N/A",
         "Venue Amount (₹)": venueItems.length
