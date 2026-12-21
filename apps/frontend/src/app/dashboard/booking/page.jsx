@@ -402,6 +402,12 @@ export default function Page() {
   const [thermalReportDate, setThermalReportDate] = useState(
   new Date().toISOString().split("T")[0]
 );
+  const [thermalReportStartDate, setThermalReportStartDate] = useState(
+    new Date().toISOString().split("T")[0],
+  );
+  const [thermalReportEndDate, setThermalReportEndDate] = useState(
+    new Date().toISOString().split("T")[0],
+  );
   const [isGeneratingZReport, setIsGeneratingZReport] = useState(false);
 
   const [currentFilteredData, setCurrentFilteredData] = useState([]);
@@ -581,7 +587,12 @@ export default function Page() {
 
 
 
-const getThermalZReportRange = (period, selectedDate) => {
+const getThermalZReportRange = (
+  period,
+  selectedDate,
+  rangeStartDate,
+  rangeEndDate,
+) => {
   const today = new Date();
 
   const start = new Date(
@@ -656,6 +667,38 @@ const getThermalZReportRange = (period, selectedDate) => {
       break;
     }
 
+    case "range": {
+      if (!rangeStartDate || !rangeEndDate) {
+        throw new Error("Select both a start date and an end date.");
+      }
+
+      const [startYear, startMonth, startDay] = rangeStartDate
+        .split("-")
+        .map(Number);
+      const [endYear, endMonth, endDay] = rangeEndDate
+        .split("-")
+        .map(Number);
+      const selectedStart = new Date(startYear, startMonth - 1, startDay);
+      const selectedEnd = new Date(endYear, endMonth - 1, endDay);
+
+      if (
+        selectedStart.getFullYear() !== startYear ||
+        selectedStart.getMonth() !== startMonth - 1 ||
+        selectedStart.getDate() !== startDay ||
+        selectedEnd.getFullYear() !== endYear ||
+        selectedEnd.getMonth() !== endMonth - 1 ||
+        selectedEnd.getDate() !== endDay ||
+        selectedEnd < selectedStart
+      ) {
+        throw new Error("Enter a valid report date range.");
+      }
+
+      start.setTime(selectedStart.getTime());
+      end.setTime(selectedEnd.getTime());
+      end.setDate(end.getDate() + 1);
+      break;
+    }
+
     default:
       throw new Error("Invalid report period.");
   }
@@ -671,6 +714,8 @@ const getThermalZReportRange = (period, selectedDate) => {
     const { start, end } = getThermalZReportRange(
       thermalReportPeriod,
       thermalReportDate,
+      thermalReportStartDate,
+      thermalReportEndDate,
     );
 
     setIsGeneratingZReport(true);
@@ -818,6 +863,7 @@ const getThermalZReportRange = (period, selectedDate) => {
   month: "MONTHLY",
   year: "YEARLY",
   date: "SPECIFIC DATE",
+  range: "DATE RANGE",
 }[thermalReportPeriod];
       writeLine(`${reportPeriodLabel} REPORT`, {
         align: "center",
@@ -847,6 +893,23 @@ if (thermalReportPeriod === "week") {
   lastDate.setDate(lastDate.getDate() - 1);
 
   writeLine(`${formatDate(start)} TO ${formatDate(lastDate)}`, {
+    align: "center",
+    fontSize: 7,
+  });
+}
+
+if (thermalReportPeriod === "range") {
+  const formatDate = (date) =>
+    new Intl.DateTimeFormat("en-IN", {
+      day: "2-digit",
+      month: "short",
+      year: "numeric",
+      timeZone: "Asia/Kolkata",
+    }).format(date);
+  const lastDate = new Date(end);
+  lastDate.setDate(lastDate.getDate() - 1);
+
+  writeLine(`REPORT PERIOD: ${formatDate(start)} TO ${formatDate(lastDate)}`, {
     align: "center",
     fontSize: 7,
   });
@@ -1324,6 +1387,7 @@ if (thermalReportPeriod === "week") {
         <option value="month">Monthly (this month)</option>
         <option value="year">Yearly (this year)</option>
         <option value="date">Specific Date</option>
+        <option value="range">Date Range</option>
       </select>
 
       {/* Specific Date Calendar */}
@@ -1349,12 +1413,59 @@ if (thermalReportPeriod === "week") {
         </div>
       )}
 
+      {thermalReportPeriod === "range" && (
+        <div className="mt-3 grid grid-cols-2 gap-3">
+          <div>
+            <label
+              htmlFor="thermal-report-start-date"
+              className="mb-2 block text-xs font-semibold text-slate-700"
+            >
+              Start Date
+            </label>
+            <input
+              type="date"
+              id="thermal-report-start-date"
+              value={thermalReportStartDate}
+              max={thermalReportEndDate || new Date().toISOString().split("T")[0]}
+              onChange={(event) =>
+                setThermalReportStartDate(event.target.value)
+              }
+              className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
+            />
+          </div>
+
+          <div>
+            <label
+              htmlFor="thermal-report-end-date"
+              className="mb-2 block text-xs font-semibold text-slate-700"
+            >
+              End Date
+            </label>
+            <input
+              type="date"
+              id="thermal-report-end-date"
+              value={thermalReportEndDate}
+              min={thermalReportStartDate || undefined}
+              max={new Date().toISOString().split("T")[0]}
+              onChange={(event) =>
+                setThermalReportEndDate(event.target.value)
+              }
+              className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
+            />
+          </div>
+        </div>
+      )}
+
       <button
         type="button"
         onClick={() => downloadAndPrintZReport()}
         disabled={
           isGeneratingZReport ||
-          (thermalReportPeriod === "date" && !thermalReportDate)
+          (thermalReportPeriod === "date" && !thermalReportDate) ||
+          (thermalReportPeriod === "range" &&
+            (!thermalReportStartDate ||
+              !thermalReportEndDate ||
+              thermalReportStartDate > thermalReportEndDate))
         }
         className="mt-3 flex w-full items-center justify-center gap-2 rounded-lg bg-blue-600 px-3 py-2 text-sm font-semibold text-white transition-colors hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50"
       >
