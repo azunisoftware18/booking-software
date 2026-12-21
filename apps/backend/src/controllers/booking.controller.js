@@ -94,6 +94,14 @@ class BookingController {
     return res.json(ApiResponse.success(data, "Bookings fetched"));
   };
 
+  static getThermalZReportBookings = async (req, res) => {
+    const data = await BookingService.getThermalZReportBookings(req.user);
+
+    return res.json(
+      ApiResponse.success(data, "Thermal Z-report bookings fetched"),
+    );
+  };
+
   static getNextZReportNumber = async (req, res) => {
     const data = await ZReportService.getNextNumber();
     return res.json(ApiResponse.success(data, "Z-report number generated"));

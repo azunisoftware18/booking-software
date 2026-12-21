@@ -1974,6 +1974,41 @@ Best Regards,
     return bookings;
   }
 
+  static async getThermalZReportBookings(currentUser) {
+    const scope = this.getBookingScope(currentUser);
+    if (!scope) return [];
+
+    return prisma.booking.findMany({
+      where: {
+        ...scope,
+        status: "PAID",
+      },
+      include: {
+        place: true,
+        location: {
+          select: {
+            name: true,
+            address: true,
+            city: true,
+            state: true,
+            email: true,
+            contactNumber: true,
+          },
+        },
+        user: true,
+        annexureItems: { include: { place: true } },
+        tickets: {
+          include: {
+            type: true,
+          },
+        },
+      },
+      orderBy: {
+        createdAt: "desc",
+      },
+    });
+  }
+
   // ============================================================
   // GET BOOKING BY ID
   // ============================================================

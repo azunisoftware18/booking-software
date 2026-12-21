@@ -381,7 +381,55 @@ static async _renderAnnexureRefundPDF(
     border: "#999999",
   };
 
-  const items = booking.refundDetails.items;
+  const bookingItems = booking.annexureItems || [];
+  const items = booking.refundDetails.items.map((refundItem) => {
+    const sourceItems = bookingItems.filter((bookingItem) =>
+      refundItem.placeId
+        ? String(bookingItem.placeId) === String(refundItem.placeId)
+        : (bookingItem.place?.name || "") ===
+          (refundItem.placeName || ""),
+    );
+    const firstValue = (field) =>
+      sourceItems.find((bookingItem) => {
+        const value = bookingItem[field];
+        return (
+          value !== null &&
+          value !== undefined &&
+          (typeof value !== "string" || value.trim() !== "")
+        );
+      })?.[field];
+    const textValue = (value, field) =>
+      typeof value === "string" && value.trim() !== ""
+        ? value
+        : firstValue(field) ?? value;
+
+    return {
+      ...refundItem,
+      placeOrSchoolName: textValue(
+        refundItem.placeOrSchoolName,
+        "placeOrSchoolName",
+      ),
+      programAddress: textValue(refundItem.programAddress, "programAddress"),
+      audienceSize:
+        refundItem.audienceSize ?? firstValue("audienceSize"),
+      staffCount: refundItem.staffCount ?? firstValue("staffCount"),
+      programType: textValue(refundItem.programType, "programType"),
+      otherProgramType: textValue(
+        refundItem.otherProgramType,
+        "otherProgramType",
+      ),
+      vipPersonName: textValue(refundItem.vipPersonName, "vipPersonName"),
+      vipPersonPosition: textValue(
+        refundItem.vipPersonPosition,
+        "vipPersonPosition",
+      ),
+      termsAndConditionsAccepted:
+        refundItem.termsAndConditionsAccepted === true ||
+        sourceItems.some(
+          (bookingItem) => bookingItem.termsAndConditionsAccepted === true,
+        ),
+    };
+  });
 
   const formatAmount = (amount) =>
     `Rs ${Number(amount ?? 0).toFixed(2)}`;

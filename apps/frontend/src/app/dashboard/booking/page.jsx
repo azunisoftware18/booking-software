@@ -67,6 +67,101 @@ const getBookingStatus = (booking) => {
 const getPaidBookings = (data) =>
   data.filter((booking) => getBookingStatus(booking) === "PAID");
 
+const THERMAL_REPORT_ENTRY_TYPE = {
+  BOOKING: "BOOKING",
+  REFUND_SETTLEMENT: "REFUND_SETTLEMENT",
+};
+
+const isDateInRange = (value, start, end) => {
+  const date = new Date(value);
+  return (
+    !Number.isNaN(date.getTime()) &&
+    date >= start &&
+    date < end
+  );
+};
+
+const isOnOrBefore = (value, latest) => {
+  const date = new Date(value);
+  return !Number.isNaN(date.getTime()) && date <= latest;
+};
+
+const getRefundElectricitySettlement = (booking) =>
+  (booking?.refundDetails?.items || []).reduce(
+    (summary, item) => {
+      const electricityCharge = Number(item.electricityCharge || 0);
+      const electricityRate = Number(
+        item.electricityRatePerUnit || ELECTRICITY_RATE_PER_UNIT,
+      );
+      const recordedUnits = Number(item.electricityUnits || 0);
+      const electricityUnits =
+        recordedUnits > 0
+          ? recordedUnits
+          : electricityRate > 0
+            ? electricityCharge / electricityRate
+            : 0;
+
+      if (!Number.isFinite(electricityUnits) || electricityUnits <= 0) {
+        return summary;
+      }
+
+      const amount =
+        electricityCharge > 0
+          ? electricityCharge
+          : Math.round(electricityUnits * electricityRate * 100) / 100;
+
+      summary.units += electricityUnits;
+      summary.amount += amount;
+      summary.count += 1;
+      return summary;
+    },
+    { units: 0, amount: 0, count: 0 },
+  );
+
+const getFinalizedBookingBaseRevenue = (
+  booking,
+  hasFinalElectricitySettlement,
+) => {
+  const storedElectricityAmount = hasFinalElectricitySettlement
+    ? Number(booking.otherActivityElectricityAmount || 0)
+    : 0;
+
+  return Math.max(
+    0,
+    Math.round(
+      (getBookingRevenueAmount(booking) - storedElectricityAmount) * 100,
+    ) / 100,
+  );
+};
+
+const getThermalReportEntries = (bookings, statuses, start, end) =>
+  bookings.flatMap((booking) => {
+    if (!statuses.includes(getBookingStatus(booking))) return [];
+
+    const refundSettlement = getRefundElectricitySettlement(booking);
+    const hasFinalElectricitySettlement = refundSettlement.count > 0;
+    const isBookingInReport = isDateInRange(booking.createdAt, start, end);
+    const isRefundInReport =
+      hasFinalElectricitySettlement &&
+      isDateInRange(booking.refundedAt, start, end);
+
+    if (isBookingInReport) {
+      return [{
+        ...booking,
+        __thermalReportEntryType: THERMAL_REPORT_ENTRY_TYPE.BOOKING,
+        __thermalHasFinalElectricitySettlement: hasFinalElectricitySettlement,
+        __thermalIncludeRefundSettlement: isRefundInReport,
+      }];
+    }
+
+    if (!isRefundInReport) return [];
+
+    return [{
+      ...booking,
+      __thermalReportEntryType: THERMAL_REPORT_ENTRY_TYPE.REFUND_SETTLEMENT,
+    }];
+  });
+
 const getThermalEntryFeeName = (name) => {
   const normalizedName = String(name || "").trim().toLowerCase();
 
@@ -98,13 +193,46 @@ const getThermalReportSummary = (bookings, ticketTypes) => {
   };
 
   bookings.forEach((booking) => {
-    const bookingAmount = getBookingRevenueAmount(booking);
+    const isRefundSettlement =
+      booking.__thermalReportEntryType ===
+      THERMAL_REPORT_ENTRY_TYPE.REFUND_SETTLEMENT;
+    const refundSettlement = isRefundSettlement
+      ? getRefundElectricitySettlement(booking)
+      : null;
+    const hasFinalElectricitySettlement = Boolean(
+      booking.__thermalHasFinalElectricitySettlement,
+    );
+    const includeRefundSettlement = Boolean(
+      booking.__thermalIncludeRefundSettlement,
+    );
+    const finalSettlement =
+      hasFinalElectricitySettlement || includeRefundSettlement
+        ? getRefundElectricitySettlement(booking)
+        : null;
+    const baseBookingAmount = getFinalizedBookingBaseRevenue(
+      booking,
+      hasFinalElectricitySettlement,
+    );
+    const bookingAmount = isRefundSettlement
+      ? refundSettlement.amount
+      : Math.round(
+          (baseBookingAmount +
+            (includeRefundSettlement ? finalSettlement.amount : 0)) *
+            100,
+        ) / 100;
     const paymentMethod = String(booking.paymentMethod || "CASH")
       .trim()
       .toUpperCase();
     totalAmount += bookingAmount;
     if (Object.hasOwn(paymentTotals, paymentMethod)) {
       paymentTotals[paymentMethod] += bookingAmount;
+    }
+
+    if (isRefundSettlement) {
+      totalElectricityUnits += refundSettlement.units;
+      totalElectricityAmount += refundSettlement.amount;
+      electricityBookingCount += refundSettlement.count;
+      return;
     }
 
     let hasItems = false;
@@ -193,7 +321,7 @@ const getThermalReportSummary = (bookings, ticketTypes) => {
     const electricityUnits = Number(
       booking.otherActivityElectricityUnits || 0,
     );
-    if (electricityUnits > 0) {
+    if (electricityUnits > 0 && !hasFinalElectricitySettlement) {
       const electricityAmount =
         Math.round(electricityUnits * ELECTRICITY_RATE_PER_UNIT * 100) / 100;
       totalElectricityUnits += electricityUnits;
@@ -202,31 +330,14 @@ const getThermalReportSummary = (bookings, ticketTypes) => {
       hasItems = true;
     }
 
-    (booking.refundDetails?.items || []).forEach((item) => {
-      const refundElectricityAmount = Number(item.electricityCharge || 0);
-      const recordedUnits = Number(item.electricityUnits || 0);
-      const refundElectricityRate = Number(
-        item.electricityRatePerUnit || ELECTRICITY_RATE_PER_UNIT,
-      );
-      const electricityUnits =
-        recordedUnits > 0
-          ? recordedUnits
-          : refundElectricityRate > 0
-            ? refundElectricityAmount / refundElectricityRate
-            : 0;
-      if (electricityUnits <= 0) return;
-
-      const effectiveRefundElectricityAmount =
-        refundElectricityAmount > 0
-          ? refundElectricityAmount
-          : Math.round(electricityUnits * refundElectricityRate * 100) / 100;
-      totalElectricityUnits += electricityUnits;
-      totalElectricityAmount += effectiveRefundElectricityAmount;
-      electricityBookingCount += 1;
+    if (includeRefundSettlement) {
+      totalElectricityUnits += finalSettlement.units;
+      totalElectricityAmount += finalSettlement.amount;
+      electricityBookingCount += finalSettlement.count;
       hasItems = true;
-    });
+    }
 
-    if (!hasItems) {
+    if (!hasItems && bookingAmount > 0) {
       addItem(
         getBookingTypeLabel(booking, ticketTypes),
         Number(booking.totalSeats || 1),
@@ -557,32 +668,34 @@ const getThermalZReportRange = (period, selectedDate) => {
     setThermalReportError("");
     setShowThermalReportOptions(false);
 
-    const statuses = selectedDownloadStatuses.length
-      ? selectedDownloadStatuses
-      : ["PAID"];
     const { start, end } = getThermalZReportRange(
-  thermalReportPeriod,
-  thermalReportDate
-);
-    const reportBookings = exportBaseData.filter((booking) => {
-      const createdAt = new Date(booking.createdAt);
-      return (
-        statuses.includes(getBookingStatus(booking)) &&
-        createdAt >= start &&
-        createdAt < end
-      );
-    });
-
-    if (!reportBookings.length) {
-      setThermalReportError(
-        "No bookings match the selected report period, filters, and status.",
-      );
-      return;
-    }
+      thermalReportPeriod,
+      thermalReportDate,
+    );
 
     setIsGeneratingZReport(true);
 
     try {
+      const reportDataResponse = await api.get("/booking/thermal-z-report");
+      const reportSourceBookings = Array.isArray(
+        reportDataResponse?.data?.data,
+      )
+        ? reportDataResponse.data.data
+        : [];
+      const reportBookings = getThermalReportEntries(
+        reportSourceBookings,
+        ["PAID"],
+        start,
+        end,
+      );
+
+      if (!reportBookings.length) {
+        setThermalReportError(
+          "No paid bookings match the selected report period.",
+        );
+        return;
+      }
+
       const response = await api.post("/booking/z-report-number");
       const zNumber = response?.data?.data?.zNumber;
       if (!zNumber) {
@@ -591,7 +704,7 @@ const getThermalZReportRange = (period, selectedDate) => {
 
       const summary = getThermalReportSummary(reportBookings, ticketTypes);
       const reportAsOf = new Date();
-      const paidBookingsToDate = getPaidBookings(bookings || []).filter(
+      const paidBookingsToDate = reportSourceBookings.filter(
         (booking) => {
           const createdAt = new Date(booking.createdAt);
           return (
@@ -600,7 +713,25 @@ const getThermalZReportRange = (period, selectedDate) => {
         },
       );
       const grandTotalToDate = paidBookingsToDate.reduce(
-        (total, booking) => total + getBookingRevenueAmount(booking),
+        (total, booking) => {
+          const refundSettlement = getRefundElectricitySettlement(booking);
+          const hasFinalElectricitySettlement = refundSettlement.count > 0;
+          const electricitySettlementAmount = isOnOrBefore(
+            booking.refundedAt,
+            reportAsOf,
+          )
+            ? refundSettlement.amount
+            : 0;
+
+          return (
+            total +
+            getFinalizedBookingBaseRevenue(
+              booking,
+              hasFinalElectricitySettlement,
+            ) +
+            electricitySettlementAmount
+          );
+        },
         0,
       );
       const cashInDrawer =

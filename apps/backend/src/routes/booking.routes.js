@@ -98,6 +98,13 @@ router.get(
   asyncHandler(BookingController.getAll)
 );
 
+router.get(
+  "/thermal-z-report",
+  AuthMiddleware.isAuthenticated,
+  PermissionMiddleware.hasPermission(PermissionsRegistry.BOOKING.READ),
+  asyncHandler(BookingController.getThermalZReportBookings),
+);
+
 router.post(
   "/z-report-number",
   AuthMiddleware.isAuthenticated,
