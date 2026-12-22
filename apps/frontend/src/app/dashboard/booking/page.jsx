@@ -797,7 +797,7 @@ const getThermalZReportRange = (
         format: [72, 297],
       });
       const pageHeight = 297;
-      const lineHeight = 3.5;
+      const lineHeight = 4;
       let y = 8;
 
       const ensureSpace = (height) => {
@@ -808,7 +808,7 @@ const getThermalZReportRange = (
       };
       const writeLine = (
         value,
-        { align = "left", fontStyle = "bold", fontSize = 8 } = {},
+        { align = "left", fontStyle = "bold", fontSize = 9 } = {},
       ) => {
         pdf.setFont("courier", fontStyle);
         pdf.setFontSize(fontSize);
@@ -828,7 +828,7 @@ const getThermalZReportRange = (
         const requiredHeight = lines.length * lineHeight;
         ensureSpace(requiredHeight);
         pdf.setFont("courier", fontStyle);
-        pdf.setFontSize(7);
+        pdf.setFontSize(8);
         pdf.text(lines, 4, y);
         pdf.text(String(count), 48, y, { align: "right" });
         pdf.text(formatAmount(amount), 68, y, { align: "right" });
@@ -856,7 +856,7 @@ const getThermalZReportRange = (
       if (reportLocation.contactNumber) {
         writeLine(`PH: ${reportLocation.contactNumber}`, { align: "center" });
       }
-      if (address) writeLine(address, { align: "center", fontSize: 7 });
+      if (address) writeLine(address, { align: "center", fontSize: 8 });
       const reportPeriodLabel = {
   day: "DAILY",
   week: "WEEKLY",
@@ -877,7 +877,7 @@ const getThermalZReportRange = (
 
   writeLine(`REPORT DATE: ${formattedDate}`, {
     align: "center",
-    fontSize: 7,
+    fontSize: 8,
   });
 }
 
@@ -894,7 +894,7 @@ if (thermalReportPeriod === "week") {
 
   writeLine(`${formatDate(start)} TO ${formatDate(lastDate)}`, {
     align: "center",
-    fontSize: 7,
+    fontSize: 8,
   });
 }
 
@@ -911,18 +911,18 @@ if (thermalReportPeriod === "range") {
 
   writeLine(`REPORT PERIOD: ${formatDate(start)} TO ${formatDate(lastDate)}`, {
     align: "center",
-    fontSize: 7,
+    fontSize: 8,
   });
 }
       writeLine(`Z NUMBER: ${zNumber}`, {
         align: "center",
         fontStyle: "bold",
       });
-      writeLine(`Generated: ${reportTime}`, { align: "center", fontSize: 7 });
+      writeLine(`Generated: ${reportTime}`, { align: "center", fontSize: 8 });
       writeDivider();
 
       pdf.setFont("courier", "bold");
-      pdf.setFontSize(7);
+      pdf.setFontSize(8);
       pdf.text("Item Name", 4, y);
       pdf.text("Count", 48, y, { align: "right" });
       pdf.text("Amount", 68, y, { align: "right" });
