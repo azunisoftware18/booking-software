@@ -765,7 +765,13 @@ export default function BookingFlowRight() {
       //   return;
       // }
 
-      if (paymentMethod === "ONLINE" && !isAtomPaymentAvailable) {
+      const displayedTotalAmount = Number(reduxData?.totalAmount || 0);
+
+      if (
+        paymentMethod === "ONLINE" &&
+        displayedTotalAmount > 0 &&
+        !isAtomPaymentAvailable
+      ) {
         setShowGatewayUnavailable(true);
         return;
       }
@@ -854,7 +860,7 @@ export default function BookingFlowRight() {
           : isEntryFeeBooking
             ? "ENTRY_FEE"
             : "TICKET",
-        totalAmount: Number(reduxData?.totalAmount || 0),
+        totalAmount: displayedTotalAmount,
         totalSeats,
         tickets,
         ...(isAnnexureBooking ? { annexureItems: annexureBookingItems } : {}),
@@ -876,6 +882,16 @@ export default function BookingFlowRight() {
 
       const bookingId =
         res?.data?.bookingId || res?.data?.booking?.id || res?.data?.id;
+
+      if (res?.data?.isFreeBooking) {
+        if (!bookingId || !res?.data?.receiptToken) {
+          throw new Error("Free booking receipt details were not received");
+        }
+        router.push(
+          `/payment-success?bookingId=${bookingId}&receiptToken=${encodeURIComponent(res.data.receiptToken)}`,
+        );
+        return;
+      }
 
       if (paymentMethod === "CASH") {
         if (!bookingId) {

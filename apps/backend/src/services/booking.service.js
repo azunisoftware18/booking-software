@@ -219,15 +219,6 @@ class BookingService {
           );
         }
 
-        if (
-          paymentMethod === "ONLINE" &&
-          !isAtomGatewayLocation(selectedLocation)
-        ) {
-          throw ApiError.badRequest(
-            "Online payment gateway is not integrated for this location yet"
-          );
-        }
-
         if (bookingType === "ANNEXURE") {
           const placeIds = annexureItems.map((item) => item.placeId);
 
@@ -679,6 +670,18 @@ class BookingService {
           const combinedTotalSeats = totalSeats + combinedTicketSeats;
           const primaryItem = normalizedItems[0];
 
+          // Free bookings do not require a payment gateway. This also lets
+          // guests book free Annexure/entry tickets at every active location.
+          if (
+            paymentMethod === "ONLINE" &&
+            combinedTotalAmount > 0 &&
+            !isAtomGatewayLocation(selectedLocation)
+          ) {
+            throw ApiError.badRequest(
+              "Online payment gateway is not integrated for this location yet"
+            );
+          }
+
           return tx.booking.create({
             data: {
               userId: user?.id || null,
@@ -795,6 +798,18 @@ class BookingService {
 
         totalAmount = roundCurrency(totalAmount + activityElectricityAmount);
 
+        // Only paid online bookings need an ATOM-enabled location. A zero
+        // amount booking is completed directly after the transaction below.
+        if (
+          paymentMethod === "ONLINE" &&
+          totalAmount > 0 &&
+          !isAtomGatewayLocation(selectedLocation)
+        ) {
+          throw ApiError.badRequest(
+            "Online payment gateway is not integrated for this location yet"
+          );
+        }
+
         let slotDate = null;
 
         if (!isEntryFeeBooking) {
@@ -894,6 +909,23 @@ class BookingService {
         isolationLevel: "Serializable",
       }
     );
+
+    // ============================================================
+    // FREE BOOKINGS
+    // ============================================================
+    // Guests are intentionally restricted to ONLINE for paid orders. A free
+    // order has nothing to collect, so complete it without initiating ATOM.
+    if (Number(booking.totalAmount) === 0) {
+      const completedBooking = await this.completeBooking(booking.id, null);
+
+      return {
+        booking: completedBooking,
+        payment: null,
+        isCashBooking: false,
+        isOnlinePayment: false,
+        isFreeBooking: true,
+      };
+    }
 
     // ============================================================
     // CASH / UPI
@@ -1164,6 +1196,7 @@ class BookingService {
       where: { id: bookingId },
       select: {
         id: true,
+        placeId: true,
         bookingType: true,
         status: true,
         totalAmount: true,

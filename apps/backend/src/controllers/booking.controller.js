@@ -24,8 +24,13 @@ class BookingController {
   static create = async (req, res) => {
     const data = await BookingService.createBooking(req.body, req.user);
 
-    // Cash Booking
-    if (data.isCashBooking) {
+    // Cash and zero-amount bookings are already completed. Free guest
+    // bookings receive a signed receipt token because they have no session.
+    if (data.isCashBooking || data.isFreeBooking) {
+      const receiptToken = data.isFreeBooking
+        ? BookingService.createReceiptToken(data.booking.id)
+        : null;
+
       return res.status(201).json(
         ApiResponse.success(
           {
@@ -34,8 +39,10 @@ class BookingController {
             status: data.booking.status,
             ticketPdfUrl: data.booking.ticketPdfUrl,
             payment: null,
+            isFreeBooking: Boolean(data.isFreeBooking),
+            receiptToken,
           },
-          "Cash booking successful"
+          data.isFreeBooking ? "Free booking successful" : "Cash booking successful"
         )
       );
     }
