@@ -43,6 +43,7 @@ const menuItems = [
   { icon: User, label: "Employee Role Management", href: "/dashboard/role-management", permission: "ROLE.READ" },
 ];
 
+
 export default function Sidebar() {
   const [isOpen, setIsOpen] = useState(true);
   const [mounted, setMounted] = useState(false);
