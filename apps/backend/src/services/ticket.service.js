@@ -871,6 +871,18 @@ static async _renderAnnexureRefundPDF(
 }
 
 
+  static _getEntryFee(booking) {
+    // Preserve the amount paid even if ticket types have since been repriced.
+    const venueTotal = booking.bookingType === "ANNEXURE"
+      ? TicketService._getAnnexureReceiptItems(booking).reduce(
+          (sum, item) => sum + item.itemTotal, 0
+        )
+      : 0;
+    const amount = Number(booking.totalAmount) - venueTotal -
+      Number(booking.otherActivityElectricityAmount || 0);
+    return Math.round(amount * 100) / 100;
+  }
+
   static _getAnnexureReceiptItems(booking) {
     const groupedItems = new Map();
     for (const item of booking.annexureItems || []) {
@@ -1467,11 +1479,13 @@ static async _renderAnnexureRefundPDF(
         activityElectricityAmount,
       ]);
     }
+    if (booking.tickets?.length) {
+      summaryRows.push(["Entry fee", TicketService._getEntryFee(booking)]);
+    }
+    const extraHeight = (summaryRows.length - 3) * 19;
     const totalSummaryHeight = isElectricityOnlyBooking
       ? 78
-      : hasActivityElectricityCharge
-        ? 124
-        : 105;
+      : 105 + extraHeight;
     if (cursorY + totalSummaryHeight > pageHeight - margin) {
       doc.addPage();
       drawHeader();
@@ -1518,9 +1532,7 @@ static async _renderAnnexureRefundPDF(
         cursorY +
           (isElectricityOnlyBooking
             ? 49
-            : hasActivityElectricityCharge
-              ? 92
-              : 73),
+            : 73 + extraHeight),
         { width: contentWidth - 28, align: "right" }
       );
   }
@@ -1892,11 +1904,13 @@ static async _renderAnnexureRefundPDF(
         activityElectricityAmount,
       ]);
     }
+    if (booking.tickets?.length) {
+      summaryRows.push(["Entry fee", TicketService._getEntryFee(booking)]);
+    }
+    const extraHeight = (summaryRows.length - 3) * 11;
     const summaryHeight = isElectricityOnlyBooking
       ? 58
-      : hasActivityElectricityCharge
-        ? 82
-        : 70;
+      : 70 + extraHeight;
     ensureSpace(summaryHeight);
     doc
       .roundedRect(margin, cursorY, contentWidth, summaryHeight, 6)
@@ -1929,9 +1943,7 @@ static async _renderAnnexureRefundPDF(
         cursorY +
           (isElectricityOnlyBooking
             ? 35
-            : hasActivityElectricityCharge
-              ? 62
-              : 51),
+            : 51 + extraHeight),
         { width: contentWidth - 18, align: "right" },
       );
     return Math.ceil(cursorY + summaryHeight + margin + 12);
@@ -1968,18 +1980,7 @@ static async _renderAnnexureRefundPDF(
     const activityElectricityAmount = hasActivityElectricityCharge
       ? Number(booking.otherActivityElectricityAmount || 0)
       : 0;
-    const ticketPrice = Number(ticket.type?.price || 0) * quantity;
-    const savedBookingAmount = Number(booking.totalAmount);
-    const price =
-      booking.bookingType !== "ANNEXURE" &&
-      total === 1 &&
-      Number.isFinite(savedBookingAmount) &&
-      savedBookingAmount > 0
-        ? savedBookingAmount -
-          (booking.bookingType === "ENTRY_FEE"
-            ? Number(booking.otherActivityElectricityAmount || 0)
-            : 0)
-        : ticketPrice;
+    const price = TicketService._getEntryFee(booking);
 
     doc
       .roundedRect(cardX, cardY, cardW, cardHeight, isA4 ? 14 : 8)
